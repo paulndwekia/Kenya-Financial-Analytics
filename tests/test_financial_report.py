@@ -114,7 +114,7 @@ class FinancialReportTests(unittest.TestCase):
             status_formula = status_cell.find(f"{main_ns}f")
             self.assertIsNotNone(status_formula)
             self.assertIn("WEBSERVICE", status_formula.text or "")
-            self.assertNotIn('r="C14"', worksheet_xml)
+            self.assertNotIn("C14", [cell.attrib.get("r") for cell in start_sheet.iter(f"{main_ns}c")])
             self.assertIn("Microsoft Financial Sample Excel Workbook for Power BI", shared_strings)
             table_files = [name for name in archive.namelist() if name.startswith("xl/tables/table") and name.endswith(".xml")]
             self.assertGreaterEqual(len(table_files), 1)
