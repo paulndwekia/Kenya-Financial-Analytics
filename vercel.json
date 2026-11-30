@@ -3,6 +3,9 @@
     "api/market.py": {
       "maxDuration": 10
     },
+    "api/status.py": {
+      "maxDuration": 5
+    },
     "api/refresh.py": {
       "maxDuration": 30
     },
