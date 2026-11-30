@@ -54,7 +54,7 @@ class FinancialReportTests(unittest.TestCase):
             sheets = workbook_root.findall(f"{main_ns}sheets/{main_ns}sheet")
             self.assertEqual(len(sheets), 23)
             hidden_sheets = [sheet.attrib.get("name") for sheet in sheets if sheet.attrib.get("state") == "hidden"]
-            self.assertEqual(hidden_sheets, ["Chart Data"])
+            self.assertEqual(hidden_sheets, ["Chart Data", "Live Chart Data"])
             self.assertIn("Executive Summary", workbook_xml)
             self.assertIn("FX History", workbook_xml)
             self.assertIn("Treasury Bills", workbook_xml)
