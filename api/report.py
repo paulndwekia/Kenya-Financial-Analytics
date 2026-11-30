@@ -1543,12 +1543,14 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     backtest.set_column("D:I", 18)
     backtest.set_column("J:J", 58)
     backtest.merge_range("A1:J1", "FX MOVING-AVERAGE BACKTEST RESEARCH", title)
-    backtest.merge_range("A2:J2", "20/60-observation moving-average strategy; signals are lagged one observation. Ten-basis-point cost is charged on each position change. Historical simulation only.", note)
+    backtest.merge_range("A2:J2", "20/60-observation moving-average quote-index strategy; the signal is based on the latest 20 and 60 observations and applied to the next observation. Ten-basis-point cost is charged on each position change. Historical simulation only.", note)
     backtest.merge_range("A4:J4", "SUMMARY BY CURRENCY PAIR", section)
     backtest.write_row("A5", ["Pair", "Observations", "Buy & hold", "Strategy net return", "Strategy max drawdown", "Entries / exits", "Average exposure", "Short window", "Long window", "Interpretation"], header)
     summary_rows = []
     detail_rows = []
+    pair_detail_ranges = {}
     for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
+        pair_start = len(detail_rows)
         series = sorted(
             [r for r in fx if r["instrument"] == pair],
             key=lambda r: as_date(r["observation_date"]),
@@ -1564,12 +1566,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
             daily_return = levels[i] / levels[i - 1] - 1 if i > 0 and levels[i - 1] else 0.0
             short_avg = sum(levels[max(0, i - 19):i + 1]) / min(i + 1, 20)
             long_avg = sum(levels[max(0, i - 59):i + 1]) / min(i + 1, 60)
-            position = 1 if i >= 60 and (
-                sum(levels[i - 60:i - 40]) / 20 > sum(levels[i - 60:i]) / 60
-            ) else 0
+            position = 1 if i >= 59 and short_avg > long_avg else 0
             # The previous close's signal earns today's return, preventing look-ahead.
             prior_position = last_position if i > 0 else 0
-            switched = 1 if position != last_position and i >= 60 else 0
+            switched = 1 if position != last_position and i >= 59 else 0
             if switched:
                 entries += 1
             net_return = (prior_position * daily_return) - (0.001 if switched else 0.0)
@@ -1586,6 +1586,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
                 prior_position, net_return, buy_hold_index, strategy_index,
             ])
             last_position = position
+        pair_detail_ranges[pair] = (pair_start, len(detail_rows) - pair_start)
         summary_rows.append([
             pair, len(series), buy_hold_index - 1 if series else None,
             strategy_index - 1 if series else None, max_drawdown(strategy_levels),
@@ -1620,6 +1621,30 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
                 backtest.write(row_idx, col, val, body)
     if detail_rows:
         backtest.autofilter(12, 0, 12 + len(detail_rows), 9)
+    for chart_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
+        pair_start, pair_count = pair_detail_ranges.get(pair, (0, 0))
+        if pair_count:
+            first_row = 13 + pair_start
+            last_row = first_row + pair_count - 1
+            strategy_chart = workbook.add_chart({"type": "line"})
+            strategy_chart.add_series({
+                "name": "Buy & hold quote index",
+                "categories": ["FX Backtesting", first_row, 0, last_row, 0],
+                "values": ["FX Backtesting", first_row, 8, last_row, 8],
+                "line": {"color": blue, "width": 1.6},
+            })
+            strategy_chart.add_series({
+                "name": "Strategy index",
+                "categories": ["FX Backtesting", first_row, 0, last_row, 0],
+                "values": ["FX Backtesting", first_row, 9, last_row, 9],
+                "line": {"color": teal, "width": 2.2},
+            })
+            strategy_chart.set_title({"name": pair + " · strategy vs buy & hold"})
+            strategy_chart.set_x_axis({"name": "Observation date", "date_axis": True, "num_format": "mmm-yy"})
+            strategy_chart.set_y_axis({"name": "Growth of 1.00", "num_format": "0.00"})
+            strategy_chart.set_legend({"position": "bottom"})
+            strategy_chart.set_size({"width": 620, "height": 275})
+            backtest.insert_chart(3 + chart_idx * 17, 11, strategy_chart)
     backtest.freeze_panes(5, 0)
 
 
