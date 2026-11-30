@@ -1408,6 +1408,20 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     pnl.set_legend({"none": True})
     pnl.set_size({"width": 520, "height": 310})
     dash.insert_chart("E13", pnl)
+    risk_exposure = workbook.add_chart({"type": "bar"})
+    risk_exposure.add_series({
+        "name": "Weighted volatility exposure",
+        "categories": ["Portfolio Model", first, 0, last, 0],
+        "values": ["Portfolio Model", first, 6, last, 6],
+        "fill": {"color": gold},
+        "border": {"none": True},
+        "data_labels": {"value": True, "num_format": "0.00%"},
+    })
+    risk_exposure.set_title({"name": "Weighted volatility exposure by asset"})
+    risk_exposure.set_x_axis({"name": "Annual volatility exposure", "num_format": "0.00%"})
+    risk_exposure.set_legend({"none": True})
+    risk_exposure.set_size({"width": 820, "height": 300})
+    dash.insert_chart("A30", risk_exposure)
 
 
 
