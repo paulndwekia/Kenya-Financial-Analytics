@@ -1011,6 +1011,50 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         start.write(row, 1, name, label)
         start.merge_range(row, 2, row, 6, val, value)
         start.set_row(row, 25)
+    # Excel 2016+ on Windows can check the live KFA endpoint with WEBSERVICE.
+    # The endpoint returns a short plain-text response so Excel can evaluate it
+    # without downloading the full market JSON payload into a worksheet cell.
+    status_pending = workbook.add_format({
+        "bold": True, "font_color": NAVY, "bg_color": PALE_BLUE,
+        "font_size": 10, "align": "center", "valign": "vcenter",
+    })
+    status_online = workbook.add_format({
+        "bold": True, "font_color": GREEN, "bg_color": "#E8F5EE",
+        "font_size": 10, "align": "center", "valign": "vcenter",
+    })
+    status_offline = workbook.add_format({
+        "bold": True, "font_color": RED, "bg_color": "#FCEBEC",
+        "font_size": 10, "align": "center", "valign": "vcenter",
+    })
+    start.write("B14", "Internet / API status", label)
+    start.write_formula(
+        "C14",
+        '=IFERROR(IF(WEBSERVICE("https://kenya-financial-analytics.vercel.app/api/status")="ONLINE","ONLINE","OFFLINE"),"OFFLINE / BLOCKED")',
+        status_pending,
+        "CHECKING ON OPEN",
+    )
+    start.merge_range(
+        "D14:G14",
+        "Checks whether this Excel session can reach the KFA service and database.",
+        note,
+    )
+    start.conditional_format("C14", {
+        "type": "text", "criteria": "containing", "value": "ONLINE",
+        "format": status_online,
+    })
+    start.conditional_format("C14", {
+        "type": "text", "criteria": "containing", "value": "OFFLINE",
+        "format": status_offline,
+    })
+    start.merge_range(
+        "B15:G16",
+        "The check runs when the workbook opens or Excel recalculates. If your internet returns while the workbook stays open, press Ctrl+Alt+F9 to check again. This connection indicator does not replace Data → Refresh All for updating market observations.",
+        note,
+    )
+    start.set_row(13, 24)
+    start.set_row(14, 24)
+    start.set_row(15, 24)
+
     start.merge_range("B12:G12", "LIVE MARKET DASHBOARD", section)
     sections = [
         ("Executive Summary", "Headline market indicators and executive charts."),
@@ -1911,12 +1955,13 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     guide.merge_range("B2:C2", "Public, read-only KFA market API. Official CBK observations retain source attribution.", note)
     guide.merge_range("B4:C4", "ONE-TIME EXCEL SETUP", section)
     steps = [
-        ("1. Create a query", "In Excel for Windows, select Data → Get Data → From Other Sources → Blank Query. Do not use From Table/Range: this query must read the web API, not the saved snapshot table."),
+        ("1. Create a query", "In Excel 2016 on Windows, select Data → New Query → From Other Sources → Blank Query. Do NOT choose the older From Web command at the far-left of the Data ribbon; it opens the legacy Web Query wizard and may show an Internet Explorer script error. This query must read the web API, not the saved snapshot table."),
         ("2. Open Advanced Editor", "In Power Query Editor, select Home → Advanced Editor and paste the M code below."),
         ("3. Prepare the destination", "Save a working copy first. On Power BI Data, click inside the offline MarketObservations table → Table Design → Convert to Range. Confirm, then clear the old snapshot range A4:M (including headers and data) to free the sheet for the query output. Keep the worksheet itself."),
         ("4. Load the live query", "In Power Query Editor choose Close & Load To… → Table → Existing worksheet and select Power BI Data!$A$4. The query output creates a new Excel table in the same position as the snapshot. This is the live internet-fed result."),
         ("5. Preserve formulas", "Click the new query output table → Table Design → Table Name and set it to MarketObservations. This exact name is used by the opening charts, FX basket, holdings currency conversions and Treasury-yield inputs."),
         ("6. Refresh on opening", "Select Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. You can also enable Refresh every N minutes if the customer needs periodic updates."),
+        ("7. Check connection status", "The Start Here sheet checks KFA API and database availability when the workbook opens or Excel recalculates. If your internet returns while the file remains open, press Ctrl+Alt+F9 to check again. A successful check confirms service reachability; use Data → Refresh All to retrieve the market observations."),
     ]
     for row, (heading, detail) in enumerate(steps, start=5):
         guide.write(row - 1, 1, heading, label)
