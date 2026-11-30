@@ -1033,19 +1033,19 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         start.merge_range(row, 2, row, 6, desc, body)
         start.set_row(row, 25)
     start.merge_range(
-        "B24:G25",
+        "B47:G48",
         "Blue text on pale-yellow cells indicates editable assumptions. Black text indicates calculated outputs. "
         "Market observations retain CBK source attribution. User-entered portfolio assumptions remain in this file "
         "and are not uploaded to the KFA market database.",
         note,
     )
     start.merge_range(
-        "B27:G28",
+        "B50:G51",
         "This download is a macro-free .xlsx file. The internet reminder is displayed on this first sheet instead of a VBA modal pop-up, so the customer does not need to enable macros just to open the workbook.",
         note,
     )
-    start.write_url("B48", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
-    start.write_url("B49", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
+    start.write_url("B53", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
+    start.write_url("B54", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
     latest_fx_rates = {}
     for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
         pair_rows = [r for r in fx if r["instrument"] == pair]
