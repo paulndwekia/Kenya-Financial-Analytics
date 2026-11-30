@@ -68,6 +68,7 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("FX Basket Model", workbook_xml)
             self.assertIn("Power BI Guide", workbook_xml)
             self.assertIn("Design References", workbook_xml)
+            self.assertIn("Live Chart Data", workbook_xml)
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             core_properties = archive.read("docProps/core.xml").decode("utf-8")
             self.assertIn("KENYA FINANCIAL ANALYTICS", shared_strings)
@@ -101,6 +102,7 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn('name="MarketObservations"', table_xml)
             worksheet_xml = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist() if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"))
             self.assertIn("MarketObservations", worksheet_xml)
+            self.assertIn("AGGREGATE", worksheet_xml)
             self.assertNotIn("#REF!", worksheet_xml)
 
     def test_powerquery_and_powerpoint_guidance_are_included(self):
@@ -110,6 +112,7 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("Power Query", shared_strings)
             self.assertIn("Refresh data when opening the file", shared_strings)
             self.assertIn("Create a Video", shared_strings)
+            self.assertIn("POWERPOINT PRESENTATION HANDOFF", shared_strings)
 
     def test_report_includes_all_historical_rows_in_history_sheets(self):
         output = build_workbook(self.fx, self.bills, self.refresh)
