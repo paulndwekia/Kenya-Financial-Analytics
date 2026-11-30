@@ -46,7 +46,11 @@ test("the 16 registered modules all have exactly one navigation dispatcher", () 
   assert.equal(names.length, 16);
   assert.equal(new Set(names).size, names.length, "Module names must be unique.");
   assert.deepEqual([...routes].sort(), [...names].sort(), "Every sidebar workspace must resolve to a component.");
-  assert.match(page, /MODULES\.filter\(item=>item\.group===group\)/);
+  assert.match(page, /MODULES\\.filter\\(item=>item\\.group===group/);
+  assert.match(page, /const QUICK_ACCESS=/);
+  assert.match(page, /Find a tool or report/);
+  assert.match(page, /nav-group-toggle/);
+  assert.match(page, /expandedGroups/);
   assert.match(page, /onClick=\{\(\)=>choose\(item\.name\)\}/);
   assert.match(page, /const choose=\(name:string\)=>\{/);
   assert.match(page, /setActive\(name\)/);
