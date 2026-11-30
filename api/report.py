@@ -1066,41 +1066,6 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         note,
     )
     start.set_row(10, 34)
-    opening_fx = workbook.add_chart({"type": "line"})
-    for pair_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
-        if any(r["instrument"] == pair for r in fx):
-            opening_fx.add_series({
-                "name": pair,
-                "categories": ["Live Chart Data", 1, pair_columns[pair][0], 2000, pair_columns[pair][0]],
-                "values": ["Live Chart Data", 1, pair_columns[pair][1], 2000, pair_columns[pair][1]],
-                "line": {"color": [teal, blue, gold][pair_idx], "width": 2.1},
-                "marker": {"type": "none"},
-            })
-    opening_fx.set_title({"name": "CBK foreign-exchange observations"})
-    opening_fx.set_x_axis({"name": "Observation date", "date_axis": True, "num_format": "mmm-yy"})
-    opening_fx.set_y_axis({"name": "KES per foreign-currency unit", "num_format": "#,##0.00"})
-    opening_fx.set_legend({"position": "bottom"})
-    opening_fx.set_size({"width": 480, "height": 275})
-    if all_fx_dates:
-        start.insert_chart("B13", opening_fx)
-
-    opening_bill = workbook.add_chart({"type": "line"})
-    for tenor_idx, tenor in enumerate((91, 182, 364)):
-        if any(int(r["tenor_days"]) == tenor for r in bills):
-            opening_bill.add_series({
-                "name": f"{tenor}-day",
-                "categories": ["Live Chart Data", 1, tenor_columns[tenor][0], 2000, tenor_columns[tenor][0]],
-                "values": ["Live Chart Data", 1, tenor_columns[tenor][1], 2000, tenor_columns[tenor][1]],
-                "line": {"color": [teal, blue, gold][tenor_idx], "width": 2.1},
-                "marker": {"type": "circle", "size": 3},
-            })
-    opening_bill.set_title({"name": "CBK Treasury-bill auction yields"})
-    opening_bill.set_x_axis({"name": "Auction date", "date_axis": True, "num_format": "mmm-yy"})
-    opening_bill.set_y_axis({"name": "Accepted yield", "num_format": "0.00%"})
-    opening_bill.set_legend({"position": "bottom"})
-    opening_bill.set_size({"width": 480, "height": 275})
-    if all_bill_dates:
-        start.insert_chart("E13", opening_bill)
 
     # Normalized fact table for Excel Tables, Power BI and future data models.
     data_sheet = workbook.add_worksheet("Power BI Data")
@@ -1240,6 +1205,42 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
                 workbook.add_format({"num_format": "0.0000%"}), cached_value,
             )
 
+
+    opening_fx = workbook.add_chart({"type": "line"})
+    for pair_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
+        if any(r["instrument"] == pair for r in fx):
+            opening_fx.add_series({
+                "name": pair,
+                "categories": ["Live Chart Data", 1, pair_columns[pair][0], 2000, pair_columns[pair][0]],
+                "values": ["Live Chart Data", 1, pair_columns[pair][1], 2000, pair_columns[pair][1]],
+                "line": {"color": [teal, blue, gold][pair_idx], "width": 2.1},
+                "marker": {"type": "none"},
+            })
+    opening_fx.set_title({"name": "CBK foreign-exchange observations"})
+    opening_fx.set_x_axis({"name": "Observation date", "date_axis": True, "num_format": "mmm-yy"})
+    opening_fx.set_y_axis({"name": "KES per foreign-currency unit", "num_format": "#,##0.00"})
+    opening_fx.set_legend({"position": "bottom"})
+    opening_fx.set_size({"width": 480, "height": 275})
+    if all_fx_dates:
+        start.insert_chart("B13", opening_fx)
+
+    opening_bill = workbook.add_chart({"type": "line"})
+    for tenor_idx, tenor in enumerate((91, 182, 364)):
+        if any(int(r["tenor_days"]) == tenor for r in bills):
+            opening_bill.add_series({
+                "name": f"{tenor}-day",
+                "categories": ["Live Chart Data", 1, tenor_columns[tenor][0], 2000, tenor_columns[tenor][0]],
+                "values": ["Live Chart Data", 1, tenor_columns[tenor][1], 2000, tenor_columns[tenor][1]],
+                "line": {"color": [teal, blue, gold][tenor_idx], "width": 2.1},
+                "marker": {"type": "circle", "size": 3},
+            })
+    opening_bill.set_title({"name": "CBK Treasury-bill auction yields"})
+    opening_bill.set_x_axis({"name": "Auction date", "date_axis": True, "num_format": "mmm-yy"})
+    opening_bill.set_y_axis({"name": "Accepted yield", "num_format": "0.00%"})
+    opening_bill.set_legend({"position": "bottom"})
+    opening_bill.set_size({"width": 480, "height": 275})
+    if all_bill_dates:
+        start.insert_chart("E13", opening_bill)
 
     # Fixed-income portfolio inputs and linked calculations.
     model = workbook.add_worksheet("Portfolio Model")
@@ -1669,10 +1670,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     guide.merge_range("B2:C2", "Public, read-only KFA market API. Official CBK observations retain source attribution.", note)
     guide.merge_range("B4:C4", "ONE-TIME EXCEL SETUP", section)
     steps = [
-        ("1. Create a query", "On the Power BI Data sheet, select a cell inside the MarketObservations table and choose Data → From Table/Range. This creates a query whose load destination is already the workbook table."),
+        ("1. Create a query", "In Excel for Windows, select Data → Get Data → From Other Sources → Blank Query. Do not use From Table/Range: this query must read the web API, not the saved snapshot table."),
         ("2. Open Advanced Editor", "In Power Query Editor, select Home → Advanced Editor and paste the M code below."),
-        ("3. Load the table", "Select Close & Load to write the transformed API data back to the same Power BI Data table. Confirm the Excel table is still named MarketObservations under Table Design."),
-        ("4. Preserve formulas", "Keep the query load destination on the Power BI Data sheet and keep the Excel table name MarketObservations. The opening charts, FX basket and Treasury-yield inputs use this exact table name."),
+        ("3. Load the table", "Choose Close & Load To… → Table → Existing worksheet, and set the destination to Power BI Data!$A$5. This replaces the offline snapshot with refreshed web data. Confirm the output table is named MarketObservations under Table Design; if Excel assigns another name, rename it exactly."),
+        ("4. Preserve formulas", "The opening charts, FX basket and Treasury-yield inputs use the exact MarketObservations table name. The Power Query result must retain this name each time it refreshes."),
         ("5. Refresh on opening", "Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. Optionally set a refresh interval."),
         ("6. Offline access", "When offline, the last successfully saved data remains in the workbook. Save a fresh copy before offline presentations."),
     ]
