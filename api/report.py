@@ -1026,34 +1026,27 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         "bold": True, "font_color": RED, "bg_color": "#FCEBEC",
         "font_size": 10, "align": "center", "valign": "vcenter",
     })
-    start.write("B14", "Internet / API status", label)
+    start.write("B3", "Internet / API status", label)
     start.write_formula(
-        "C14",
+        "C3",
         '=IFERROR(IF(WEBSERVICE("https://kenya-financial-analytics.vercel.app/api/status")="ONLINE","ONLINE","OFFLINE"),"OFFLINE / BLOCKED")',
         status_pending,
         "CHECKING ON OPEN",
     )
     start.merge_range(
-        "D14:G14",
-        "Checks whether this Excel session can reach the KFA service and database.",
+        "D3:G3",
+        "API/database reachability · press Ctrl+Alt+F9 to recheck after reconnecting. Use Data → Refresh All to update market rows.",
         note,
     )
-    start.conditional_format("C14", {
+    start.conditional_format("C3", {
         "type": "text", "criteria": "containing", "value": "ONLINE",
         "format": status_online,
     })
-    start.conditional_format("C14", {
+    start.conditional_format("C3", {
         "type": "text", "criteria": "containing", "value": "OFFLINE",
         "format": status_offline,
     })
-    start.merge_range(
-        "B15:G16",
-        "The check runs when the workbook opens or Excel recalculates. If your internet returns while the workbook stays open, press Ctrl+Alt+F9 to check again. This connection indicator does not replace Data → Refresh All for updating market observations.",
-        note,
-    )
-    start.set_row(13, 24)
-    start.set_row(14, 24)
-    start.set_row(15, 24)
+    start.set_row(2, 26)
 
     start.merge_range("B12:G12", "LIVE MARKET DASHBOARD", section)
     sections = [
