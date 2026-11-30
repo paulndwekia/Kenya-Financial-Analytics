@@ -1095,7 +1095,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         rows.append([
             datetime.combine(as_date(r["observation_date"]), time.min), "FX", r["instrument"], None,
             float(r["rate"]), "KES per one unit of foreign currency", None, None, None, None,
-            r["source"], r["source_url"], excel_timestamp(r["imported_at"]),
+            r["source"], r["source_url"], excel_timestamp(r.get("imported_at")),
         ])
     for r in bills:
         tenor = int(r["tenor_days"])
