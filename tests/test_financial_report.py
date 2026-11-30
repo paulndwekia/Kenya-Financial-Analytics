@@ -105,6 +105,8 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn('name="PortfolioPositions"', table_xml)
             worksheet_xml = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist() if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"))
             self.assertIn("MarketObservations", worksheet_xml)
+            self.assertIn("E15*A15*(A15+1)", worksheet_xml)
+            self.assertIn("Portfolio Holdings", shared_strings)
             self.assertIn("AGGREGATE", worksheet_xml)
             self.assertNotIn("#REF!", worksheet_xml)
 
