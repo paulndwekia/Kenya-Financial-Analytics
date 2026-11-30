@@ -1045,18 +1045,33 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     )
     start.write_url("B30", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
     start.write_url("B31", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
+    latest_fx_rates = {}
+    for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
+        pair_rows = [r for r in fx if r["instrument"] == pair]
+        latest = max(pair_rows, key=lambda r: as_date(r["observation_date"]), default=None)
+        if latest:
+            latest_fx_rates[pair] = float(latest["rate"])
+    latest_bill_rates = {}
+    for tenor in (91, 182, 364):
+        tenor_rows = [r for r in bills if int(r["tenor_days"]) == tenor]
+        latest = max(tenor_rows, key=lambda r: as_date(r["auction_date"]), default=None)
+        if latest:
+            latest_bill_rates[tenor] = float(latest["accepted_rate"])
+    quote_text = "  |  ".join(f"{pair}: {rate:,.4f}" for pair, rate in latest_fx_rates.items())
+    bill_text = "  |  ".join(f"{tenor}d: {rate:.4%}" for tenor, rate in latest_bill_rates.items())
     start.merge_range(
         "B11:G11",
-        "Latest stored FX quotes and Treasury yields are charted below. Refresh the connected query to replace this opening snapshot with the latest available CBK observations.",
+        f"Latest snapshot — FX: {quote_text or 'No data'}  ·  T-bill yields: {bill_text or 'No data'}  ·  Charts and model yields recalculate after Power Query refresh.",
         note,
     )
+    start.set_row(10, 34)
     opening_fx = workbook.add_chart({"type": "line"})
     for pair_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
         if any(r["instrument"] == pair for r in fx):
             opening_fx.add_series({
                 "name": pair,
-                "categories": ["Chart Data", 1, 0, len(all_fx_dates), 0],
-                "values": ["Chart Data", 1, pair_idx + 1, len(all_fx_dates), pair_idx + 1],
+                "categories": ["Live Chart Data", 1, pair_columns[pair][0], 2000, pair_columns[pair][0]],
+                "values": ["Live Chart Data", 1, pair_columns[pair][1], 2000, pair_columns[pair][1]],
                 "line": {"color": [teal, blue, gold][pair_idx], "width": 2.1},
                 "marker": {"type": "none"},
             })
@@ -1073,8 +1088,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         if any(int(r["tenor_days"]) == tenor for r in bills):
             opening_bill.add_series({
                 "name": f"{tenor}-day",
-                "categories": ["Chart Data", 1, 5, len(all_bill_dates), 5],
-                "values": ["Chart Data", 1, tenor_idx + 6, len(all_bill_dates), tenor_idx + 6],
+                "categories": ["Live Chart Data", 1, tenor_columns[tenor][0], 2000, tenor_columns[tenor][0]],
+                "values": ["Live Chart Data", 1, tenor_columns[tenor][1], 2000, tenor_columns[tenor][1]],
                 "line": {"color": [teal, blue, gold][tenor_idx], "width": 2.1},
                 "marker": {"type": "circle", "size": 3},
             })
@@ -1149,6 +1164,81 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     data_sheet.set_column("D:D", 14, workbook.add_format({"num_format": "0"}))
     data_sheet.set_column("E:E", 16, workbook.add_format({"num_format": '#,##0.0000;[Red](#,##0.0000);-'}))
     data_sheet.set_column("G:I", 22, workbook.add_format({"num_format": '#,##0.0000;[Red](#,##0.0000);-'}))
+    
+    # Formula-backed chart ranges read from MarketObservations. After Power Query
+    # refreshes that table, these rows recalculate and feed the opening dashboard.
+    live_chart_data = workbook.add_worksheet("Live Chart Data")
+    live_chart_data.hide()
+    live_chart_data.set_column("A:L", 16)
+    pair_columns = {}
+    for pair_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
+        date_col = pair_idx * 2
+        value_col = date_col + 1
+        date_letter = chr(ord("A") + date_col)
+        pair_rows = sorted(
+            [r for r in fx if r["instrument"] == pair],
+            key=lambda r: as_date(r["observation_date"]),
+        )
+        live_chart_data.write(0, date_col, pair + " date")
+        live_chart_data.write(0, value_col, pair + " quote")
+        pair_columns[pair] = (date_col, value_col)
+        for offset in range(2000):
+            row_idx = offset + 1
+            excel_row = row_idx + 1
+            match_row = (
+                '(ROW(MarketObservations[Observation Date])-'
+                'ROW(INDEX(MarketObservations[Observation Date],1,1))+1)/'
+                '((MarketObservations[Series Type]="FX")*'
+                f'(MarketObservations[Instrument]="{pair}"))'
+            )
+            nth = f"AGGREGATE(15,6,{match_row},ROWS(${date_letter}$2:{date_letter}{excel_row}))"
+            cached_date = datetime.combine(as_date(pair_rows[offset]["observation_date"]), time.min) if offset < len(pair_rows) else ""
+            cached_value = float(pair_rows[offset]["rate"]) if offset < len(pair_rows) else ""
+            live_chart_data.write_formula(
+                row_idx, date_col,
+                f'=IFERROR(INDEX(MarketObservations[Observation Date],{nth}),"")',
+                workbook.add_format({"num_format": "dd-mmm-yyyy"}), cached_date,
+            )
+            live_chart_data.write_formula(
+                row_idx, value_col,
+                f'=IFERROR(INDEX(MarketObservations[Value],{nth}),"")',
+                workbook.add_format({"num_format": "#,##0.0000"}), cached_value,
+            )
+    tenor_columns = {}
+    for tenor_idx, tenor in enumerate((91, 182, 364)):
+        date_col = 6 + tenor_idx * 2
+        value_col = date_col + 1
+        date_letter = chr(ord("A") + date_col)
+        tenor_rows = sorted(
+            [r for r in bills if int(r["tenor_days"]) == tenor],
+            key=lambda r: as_date(r["auction_date"]),
+        )
+        live_chart_data.write(0, date_col, f"{tenor}-day auction date")
+        live_chart_data.write(0, value_col, f"{tenor}-day yield")
+        tenor_columns[tenor] = (date_col, value_col)
+        for offset in range(2000):
+            row_idx = offset + 1
+            excel_row = row_idx + 1
+            match_row = (
+                '(ROW(MarketObservations[Observation Date])-'
+                'ROW(INDEX(MarketObservations[Observation Date],1,1))+1)/'
+                '((MarketObservations[Series Type]="Treasury bill")*'
+                f'(MarketObservations[Tenor (Days)]={tenor}))'
+            )
+            nth = f"AGGREGATE(15,6,{match_row},ROWS(${date_letter}$2:{date_letter}{excel_row}))"
+            cached_date = datetime.combine(as_date(tenor_rows[offset]["auction_date"]), time.min) if offset < len(tenor_rows) else ""
+            cached_value = float(tenor_rows[offset]["accepted_rate"]) if offset < len(tenor_rows) else ""
+            live_chart_data.write_formula(
+                row_idx, date_col,
+                f'=IFERROR(INDEX(MarketObservations[Observation Date],{nth}),"")',
+                workbook.add_format({"num_format": "dd-mmm-yyyy"}), cached_date,
+            )
+            live_chart_data.write_formula(
+                row_idx, value_col,
+                f'=IFERROR(INDEX(MarketObservations[Value],{nth}),"")',
+                workbook.add_format({"num_format": "0.0000%"}), cached_value,
+            )
+
 
     # Fixed-income portfolio inputs and linked calculations.
     model = workbook.add_worksheet("Portfolio Model")
