@@ -1049,7 +1049,7 @@ function FinancialReports({data}:{data:MarketPayload}){
   const feedRefresh=data.health.last_refresh;
   const feedRefreshLabel=feedRefresh?.completed_at?new Date(feedRefresh.completed_at).toLocaleString("en-KE"):"Not recorded";
   const feedRefreshStatus=feedRefresh?.status||"Unknown";
-  const [reporting,setReporting]=useState(false),[reportError,setReportError]=useState("");
+  const [reporting,setReporting]=useState(false),[powerPointing,setPowerPointing]=useState(false),[reportError,setReportError]=useState("");
   const downloadExcelReport=async()=>{
     setReporting(true);setReportError("");
     try{
@@ -1067,6 +1067,24 @@ function FinancialReports({data}:{data:MarketPayload}){
     }catch(error){
       setReportError(error instanceof Error?error.message:"The report download failed. Please retry.");
     }finally{setReporting(false);}
+  }; 
+  const downloadPowerPoint=async()=>{
+    setPowerPointing(true);setReportError("");
+    try{
+      const response=await fetch("/api/presentation",{cache:"no-store"});
+      if(!response.ok){
+        let message="The PowerPoint presentation could not be generated.";
+        try{const payload=await response.json();message=payload.error||message;}catch{}
+        throw new Error(message);
+      }
+      const blob=await response.blob();
+      const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+      anchor.href=url;anchor.download="Kenya_Financial_Analytics_Market_Presentation.pptx";
+      document.body.appendChild(anchor);anchor.click();anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(error){
+      setReportError(error instanceof Error?error.message:"The PowerPoint download failed. Please retry.");
+    }finally{setPowerPointing(false);}
   };
   const fx=PAIRS.map(pair=>{const {rows,values,rets}=seriesFor(data.fx,pair);return {pair,rows,latest:values.at(-1),change:values.length>1?values.at(-1)!/values[0]-1:0,vol:stdev(rets)*Math.sqrt(252)};});
   const dates=data.bills.map(x=>x.date).sort(),latestDate=dates.at(-1)||"";
@@ -1089,9 +1107,9 @@ function FinancialReports({data}:{data:MarketPayload}){
   return <div className="workspace-stack">
     <Panel title="Market research report" note={"Generated "+generated+" · CBK feed: "+feedRefreshStatus+" · Last refresh: "+feedRefreshLabel}>
       <div className="metric-grid"><Metric label="FX observations" value={data.fx.length.toLocaleString("en-KE")}/><Metric label="Auction observations" value={data.bills.length.toLocaleString("en-KE")}/><Metric label="FX coverage" value={(data.fx.map(x=>x.date).sort()[0]||"—")+" to "+(data.health.latest_fx_observation||"—")}/><Metric label="Auction coverage" value={(dates[0]||"—")+" to "+(data.health.latest_bill_observation||"—")}/></div>
-      <div className="panel-head"><div><div className="panel-title">Financial reporting exports</div><div className="panel-note">A 21-sheet research workbook with a live-feed opening dashboard, editable portfolio and bond models, Black–Scholes options and Greeks, FX backtesting, stress scenarios, native charts, source-linked market history and Power BI-ready data</div></div><div className="report-actions"><button className="primary-btn" onClick={()=>void downloadExcelReport()} disabled={reporting}>{reporting?"Preparing workbook…":"Download detailed Excel report"}</button><button className="secondary-btn" onClick={()=>csvDownload("KFA_Executive_Summary.csv",summaryHeaders,summaryCsvRows)}>Executive summary CSV</button><button className="secondary-btn" onClick={()=>csvDownload("KFA_Full_Market_History.csv",detailedHeaders,detailedCsvRows)}>Full history CSV</button></div></div>
+      <div className="panel-head"><div><div className="panel-title">Financial reporting exports</div><div className="panel-note">Download a formatted Excel research workbook or a ready-to-present PowerPoint deck, both generated from the latest stored CBK observations</div></div><div className="report-actions"><button className="primary-btn" onClick={()=>void downloadExcelReport()} disabled={reporting||powerPointing}>{reporting?"Preparing workbook…":"Download Excel workbook"}</button><button className="primary-btn" onClick={()=>void downloadPowerPoint()} disabled={reporting||powerPointing}>{powerPointing?"Preparing presentation…":"Download PowerPoint"}</button><button className="secondary-btn" onClick={()=>csvDownload("KFA_Executive_Summary.csv",summaryHeaders,summaryCsvRows)}>Executive summary CSV</button><button className="secondary-btn" onClick={()=>csvDownload("KFA_Full_Market_History.csv",detailedHeaders,detailedCsvRows)}>Full history CSV</button></div></div>
       {reportError&&<p className="report-error" role="alert">{reportError}</p>}
-      <p className="panel-note">The workbook opens on a market snapshot dashboard with FX and Treasury-bill charts and a prominent internet requirement notice. Its 21 sheets include Executive Summary, FX Analytics, Treasury Analysis, market histories, Portfolio Holdings register, Portfolio Model and Dashboard, Bond Model, Options & Greeks, Risk & Stress, FX Backtesting, FX Basket Model, Power BI Data, Power BI Guide, methodology, findings, data dictionary and design references. The Excel download is a saved snapshot; to refresh it from the internet, the customer completes the one-time Power Query setup and enables Refresh data when opening the file. User-entered portfolio assumptions stay in the workbook and are not uploaded to the KFA database.</p>
+      <p className="panel-note">Choose the Excel workbook for detailed analysis and editable models, or the PowerPoint deck for a customer-ready presentation with charts and market highlights. Both exports use the latest data currently stored by Kenya Financial Analytics. The Excel workbook remains a snapshot until its market-data query is configured and refreshed. User-entered portfolio assumptions stay in the workbook and are not uploaded to the KFA database.</p>
       <Table headers={["Pair","Latest date","Latest rate (KES / unit)","Cumulative change","Annualised volatility","Observations","Source"]} rows={fx.map(x=>[x.pair,x.rows.at(-1)?.date||"—",x.latest?.toFixed(4)||"—",pct(x.change),pct(x.vol),x.rows.length,x.rows.at(-1)?.source||"—"])}/>
     </Panel>
     <Panel title="Latest Treasury bill auction snapshot" note={latestDate||"No auction results in database"}>
