@@ -1011,7 +1011,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         start.write(row, 1, name, label)
         start.merge_range(row, 2, row, 6, val, value)
         start.set_row(row, 25)
-    start.merge_range("B12:G12", "WORKBOOK NAVIGATION", section)
+    start.merge_range("B12:G12", "LIVE MARKET DASHBOARD", section)
     sections = [
         ("Executive Summary", "Headline FX and Treasury indicators with market charts."),
         ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and performance graphs."),
@@ -1027,7 +1027,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ("Key Findings / Methodology / Data Dictionary", "Written interpretation, definitions and limitations."),
         ("Design References", "Professional Microsoft Excel and Power BI examples used as design benchmarks."),
     ]
-    for row, (name, desc) in enumerate(sections, start=13):
+    start.merge_range("B31:G31", "WORKBOOK NAVIGATION", section)
+    for row, (name, desc) in enumerate(sections, start=32):
         start.write(row, 1, name, label)
         start.merge_range(row, 2, row, 6, desc, body)
         start.set_row(row, 25)
@@ -1043,8 +1044,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         "This download is a macro-free .xlsx file. The internet reminder is displayed on this first sheet instead of a VBA modal pop-up, so the customer does not need to enable macros just to open the workbook.",
         note,
     )
-    start.write_url("B30", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
-    start.write_url("B31", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
+    start.write_url("B48", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
+    start.write_url("B49", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
     latest_fx_rates = {}
     for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
         pair_rows = [r for r in fx if r["instrument"] == pair]
@@ -1079,9 +1080,9 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     opening_fx.set_x_axis({"name": "Observation date", "date_axis": True, "num_format": "mmm-yy"})
     opening_fx.set_y_axis({"name": "KES per foreign-currency unit", "num_format": "#,##0.00"})
     opening_fx.set_legend({"position": "bottom"})
-    opening_fx.set_size({"width": 850, "height": 300})
+    opening_fx.set_size({"width": 480, "height": 275})
     if all_fx_dates:
-        start.insert_chart("B34", opening_fx)
+        start.insert_chart("B13", opening_fx)
 
     opening_bill = workbook.add_chart({"type": "line"})
     for tenor_idx, tenor in enumerate((91, 182, 364)):
@@ -1097,9 +1098,9 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     opening_bill.set_x_axis({"name": "Auction date", "date_axis": True, "num_format": "mmm-yy"})
     opening_bill.set_y_axis({"name": "Accepted yield", "num_format": "0.00%"})
     opening_bill.set_legend({"position": "bottom"})
-    opening_bill.set_size({"width": 850, "height": 300})
+    opening_bill.set_size({"width": 480, "height": 275})
     if all_bill_dates:
-        start.insert_chart("B51", opening_bill)
+        start.insert_chart("E13", opening_bill)
 
     # Normalized fact table for Excel Tables, Power BI and future data models.
     data_sheet = workbook.add_worksheet("Power BI Data")
