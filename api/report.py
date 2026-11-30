@@ -1013,26 +1013,39 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         start.set_row(row, 25)
     start.merge_range("B12:G12", "LIVE MARKET DASHBOARD", section)
     sections = [
-        ("Executive Summary", "Headline FX and Treasury indicators with market charts."),
-        ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and performance graphs."),
-        ("Bond Model", "Editable bond cash flows, coupon-date price, YTM, duration, convexity and yield sensitivity."),
-        ("Options & Greeks", "Black–Scholes call/put valuations and core Greeks with spot-price sensitivities."),
-        ("Risk & Stress", "Portfolio bond-duration and Treasury-bill reinvestment sensitivities to yield shocks."),
-        ("FX Backtesting", "Lagged 20/60-observation moving-average research with transaction costs and drawdown."),
-        ("Portfolio Model", "Editable KES positions and user assumptions; Treasury yields link to the market table."),
-        ("Portfolio Correlations", "Editable, symmetric asset-correlation assumptions used in portfolio risk."),
-        ("FX Basket Model", "Adjust currency weights and reference capital for a historical FX quote scenario."),
-        ("Power BI Data", "A tidy, typed fact table with date, instrument, value, units and source attribution."),
-        ("Power BI Guide", "One-time Excel Power Query refresh and Power BI connection instructions."),
-        ("FX History / Treasury Bills", "Full published observations and CBK source links."),
-        ("Key Findings / Methodology / Data Dictionary", "Written interpretation, definitions and limitations."),
-        ("Design References", "Professional Microsoft Excel and Power BI examples used as design benchmarks."),
+        ("Executive Summary", "Headline market indicators and executive charts."),
+        ("Key Findings", "Research interpretation and material observations."),
+        ("FX Analytics", "Currency returns, volatility, correlations and rate trends."),
+        ("Treasury Analysis", "Auction yields, tenor comparisons and curve analytics."),
+        ("FX History", "Full published foreign-exchange observations and sources."),
+        ("Treasury Bills", "Auction-by-tenor history, issue numbers and CBK references."),
+        ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and graphs."),
+        ("Portfolio Model", "Edit KES holdings, expected returns and volatility assumptions."),
+        ("Portfolio Correlations", "Set asset correlations used in portfolio risk calculations."),
+        ("Bond Model", "Cash flows, coupon-date price, YTM, duration, convexity and yield sensitivity."),
+        ("Options & Greeks", "Black–Scholes valuations, Greeks and underlying-price sensitivity."),
+        ("Risk & Stress", "Portfolio bond-rate shocks and Treasury-bill reinvestment scenarios."),
+        ("FX Backtesting", "Lagged moving-average research, trading costs and drawdown."),
+        ("FX Basket Model", "Edit currency weights and run a historical quote-basket scenario."),
+        ("Power BI Data", "Structured observations table for Excel and Power BI."),
+        ("Power BI Guide", "Connect live CBK-fed data, refresh Excel and use Power BI."),
+        ("Methodology", "Definitions, methods and analytical conventions."),
+        ("Data Dictionary", "Field definitions, units, sources and interpretation."),
+        ("Design References", "Microsoft workbook, dashboard, Power BI and PowerPoint references."),
     ]
-    start.merge_range("B31:G31", "WORKBOOK NAVIGATION", section)
-    for row, (name, desc) in enumerate(sections, start=32):
-        start.write(row, 1, name, label)
-        start.merge_range(row, 2, row, 6, desc, body)
-        start.set_row(row, 25)
+    left_sections, right_sections = sections[:10], sections[10:]
+    for offset in range(10):
+        row = 32 + offset
+        if offset < len(left_sections):
+            name, desc = left_sections[offset]
+            start.write_url(row, 1, f"internal:'{name}'!A1", link, string=name)
+            start.merge_range(row, 2, row, 3, desc, body)
+        if offset < len(right_sections):
+            name, desc = right_sections[offset]
+            start.write_url(row, 4, f"internal:'{name}'!A1", link, string=name)
+            start.merge_range(row, 5, row, 6, desc, body)
+        start.set_row(row, 32)
+
     start.merge_range(
         "B47:G48",
         "Blue text on pale-yellow cells indicates editable assumptions. Black text indicates calculated outputs. "
