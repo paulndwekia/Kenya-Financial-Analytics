@@ -1020,6 +1020,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ("FX History", "Full published foreign-exchange observations and sources."),
         ("Treasury Bills", "Auction-by-tenor history, issue numbers and CBK references."),
         ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and graphs."),
+        ("Portfolio Holdings", "Enter positions and track KES market value, cost basis, unrealised P&L and estimated income."),
         ("Portfolio Model", "Edit KES holdings, expected returns and volatility assumptions."),
         ("Portfolio Correlations", "Set asset correlations used in portfolio risk calculations."),
         ("Bond Model", "Cash flows, coupon-date price, YTM, duration, convexity and yield sensitivity."),
@@ -1363,6 +1364,105 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         4, 1, 9, 6,
         {"type": "3_color_scale", "min_color": "#F1D5D5", "mid_color": "#FFFFFF", "max_color": "#B7DDD0"},
     )
+
+    # Customer-entered security positions, with currency conversion linked
+    # to the latest FX quote in the CBK market table.
+    holdings = workbook.add_worksheet("Portfolio Holdings")
+    holdings.hide_gridlines(2)
+    holdings.set_tab_color(green)
+    holdings.freeze_panes(4, 0)
+    for col, width in enumerate([30, 20, 13, 16, 19, 18, 22, 22, 22, 18, 22, 17, 40]):
+        holdings.set_column(col, col, width)
+    holdings.merge_range("A1:M1", "PORTFOLIO HOLDINGS REGISTER", title)
+    holdings.merge_range(
+        "A2:M2",
+        "Enter each asset or security below. Current price, units, cost basis and yield are user inputs; FX conversion for USD, GBP and EUR uses the latest CBK quote in MarketObservations.",
+        note,
+    )
+    holdings.merge_range(
+        "A3:M3",
+        "Blue text on pale-yellow cells is editable. KES market value = units × current price × FX rate. Unrealised P&L = market value − KES cost basis. Annual income is an estimate, not a guaranteed payment.",
+        note,
+    )
+    holding_headers = [
+        "Security / Asset", "Asset Class", "Currency", "Units / Nominal",
+        "Current Price / Unit", "FX to KES", "Market Value (KES)",
+        "Cost Basis (KES)", "Unrealised P&L (KES)", "Expected Income Yield",
+        "Annual Income Estimate (KES)", "Valuation Date", "Source / Notes",
+    ]
+    holding_rows = [
+        ["", "", "KES", 0, 0, 1, 0, 0, 0, 0, 0, None, ""]
+        for _ in range(20)
+    ]
+    holdings.add_table(
+        3, 0, 23, 12,
+        {
+            "name": "PortfolioPositions",
+            "style": "Table Style Medium 2",
+            "columns": [{"header": h} for h in holding_headers],
+            "data": holding_rows,
+        },
+    )
+    holding_input = workbook.add_format({
+        "font_size": 9, "font_color": "#0000FF", "bg_color": "#FFF2CC",
+        "text_wrap": True, "valign": "vcenter",
+    })
+    holding_input_num = workbook.add_format({
+        "font_size": 9, "font_color": "#0000FF", "bg_color": "#FFF2CC",
+        "num_format": '#,##0.0000;[Red](#,##0.0000);-',
+    })
+    holding_input_money = workbook.add_format({
+        "font_size": 9, "font_color": "#0000FF", "bg_color": "#FFF2CC",
+        "num_format": '"KES " #,##0.00;[Red]("KES " #,##0.00);-',
+    })
+    holding_input_pct = workbook.add_format({
+        "font_size": 9, "font_color": "#0000FF", "bg_color": "#FFF2CC",
+        "num_format": '0.00%;[Red](0.00%);-',
+    })
+    holding_calc_num = workbook.add_format({"font_size": 9, "font_color": ink, "num_format": '#,##0.0000;[Red](#,##0.0000);-'})
+    holding_calc_money = workbook.add_format({"font_size": 9, "font_color": ink, "num_format": '"KES " #,##0.00;[Red]("KES " #,##0.00);-'})
+    holding_calc_pct = workbook.add_format({"font_size": 9, "font_color": ink, "num_format": "0.00%"})
+    holding_date = workbook.add_format({"font_size": 9, "font_color": "#0000FF", "bg_color": "#FFF2CC", "num_format": "dd-mmm-yyyy"})
+    for row_idx in range(4, 24):
+        er = row_idx + 1
+        holdings.write(row_idx, 0, "", holding_input)
+        holdings.write(row_idx, 1, "", holding_input)
+        holdings.write(row_idx, 2, "KES", holding_input)
+        holdings.write_number(row_idx, 3, 0, holding_input_num)
+        holdings.write_number(row_idx, 4, 0, holding_input_money)
+        fx_formula = (
+            f'=IF(C{er}="KES",1,'
+            f'IF(C{er}="USD",IFERROR(LOOKUP(2,1/((MarketObservations[Series Type]="FX")*(MarketObservations[Instrument]="USD/KES")),MarketObservations[Value]),0),'
+            f'IF(C{er}="GBP",IFERROR(LOOKUP(2,1/((MarketObservations[Series Type]="FX")*(MarketObservations[Instrument]="GBP/KES")),MarketObservations[Value]),0),'
+            f'IF(C{er}="EUR",IFERROR(LOOKUP(2,1/((MarketObservations[Series Type]="FX")*(MarketObservations[Instrument]="EUR/KES")),MarketObservations[Value]),0),0))))'
+        )
+        holdings.write_formula(row_idx, 5, fx_formula, holding_calc_num, 1)
+        holdings.write_formula(row_idx, 6, f"=D{er}*E{er}*F{er}", holding_calc_money, 0)
+        holdings.write_number(row_idx, 7, 0, holding_input_money)
+        holdings.write_formula(row_idx, 8, f"=G{er}-H{er}", holding_calc_money, 0)
+        holdings.write_number(row_idx, 9, 0, holding_input_pct)
+        holdings.write_formula(row_idx, 10, f"=G{er}*J{er}", holding_calc_money, 0)
+        holdings.write_blank(row_idx, 11, None, holding_date)
+        holdings.write(row_idx, 12, "", holding_input)
+    holdings.data_validation("B5:B24", {"validate": "list", "source": ["Treasury bill", "Government bond", "Equity", "ETF", "Cash", "Foreign currency", "Other"]})
+    holdings.data_validation("C5:C24", {"validate": "list", "source": ["KES", "USD", "GBP", "EUR"]})
+    holdings.data_validation("D5:E24", {"validate": "decimal", "criteria": ">=", "value": 0})
+    holdings.data_validation("J5:J24", {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": 1})
+    holdings.conditional_format("I5:I24", {"type": "cell", "criteria": ">=", "value": 0, "format": workbook.add_format({"font_color": green, "num_format": '"KES " #,##0.00'})})
+    holdings.conditional_format("I5:I24", {"type": "cell", "criteria": "<", "value": 0, "format": workbook.add_format({"font_color": "#C45151", "num_format": '"KES " #,##0.00'})})
+    holdings.write("A26", "TOTAL HOLDINGS", total_money)
+    holdings.write_formula("G26", "=SUM(G5:G24)", total_money, 0)
+    holdings.write_formula("H26", "=SUM(H5:H24)", total_money, 0)
+    holdings.write_formula("I26", "=SUM(I5:I24)", total_money, 0)
+    holdings.write_formula("K26", "=SUM(K5:K24)", total_money, 0)
+    holdings.write_formula("D26", '=COUNTIF(G5:G24,">0")', body, 0)
+    holdings.write("E26", "Active positions", body)
+    holdings.merge_range(
+        "A28:M29",
+        "Pricing limitation: this register does not fetch live security prices or broker valuations. Enter the latest price and cost basis yourself. Only the USD/KES, GBP/KES and EUR/KES currency conversion is linked to the CBK-fed market table. Portfolio values and estimated income update when inputs or the connected FX feed change.",
+        note,
+    )
+    holdings.autofilter(3, 0, 23, 12)
 
     # Dashboard charts and linked metrics.
     dash = workbook.add_worksheet("Portfolio Dashboard")
