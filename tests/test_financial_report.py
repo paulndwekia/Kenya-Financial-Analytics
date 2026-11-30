@@ -57,6 +57,17 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("FX Analytics", workbook_xml)
             self.assertIn("Treasury Analysis", workbook_xml)
             self.assertIn("Data Dictionary", workbook_xml)
+            self.assertIn("Start Here", workbook_xml)
+            self.assertIn("Power BI Data", workbook_xml)
+            self.assertIn("Portfolio Model", workbook_xml)
+            self.assertIn("Portfolio Dashboard", workbook_xml)
+            self.assertIn("Bond Model", workbook_xml)
+            self.assertIn("Options & Greeks", workbook_xml)
+            self.assertIn("Risk & Stress", workbook_xml)
+            self.assertIn("FX Backtesting", workbook_xml)
+            self.assertIn("FX Basket Model", workbook_xml)
+            self.assertIn("Power BI Guide", workbook_xml)
+            self.assertIn("Design References", workbook_xml)
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             core_properties = archive.read("docProps/core.xml").decode("utf-8")
             self.assertIn("KENYA FINANCIAL ANALYTICS", shared_strings)
@@ -67,12 +78,38 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("DATA DICTIONARY", shared_strings)
             self.assertIn("at least 20 daily changes", shared_strings)
             chart_files = [name for name in archive.namelist() if name.startswith("xl/charts/chart") and name.endswith(".xml")]
-            self.assertGreaterEqual(len(chart_files), 2)
+            self.assertGreaterEqual(len(chart_files), 7)
             styles_xml = archive.read("xl/styles.xml").decode("utf-8")
             self.assertIn("087F8C", styles_xml)
             self.assertIn("356BB3", styles_xml)
             self.assertIn("D5A43B", styles_xml)
             self.assertIn("numFmt", styles_xml)
+
+    def test_workbook_opens_on_live_feed_notice_and_contains_powerbi_table(self):
+        output = build_workbook(self.fx, self.bills, self.refresh)
+        with zipfile.ZipFile(io.BytesIO(output)) as archive:
+            workbook_root = ET.fromstring(archive.read("xl/workbook.xml"))
+            main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+            sheets = workbook_root.findall(f"{main_ns}sheets/{main_ns}sheet")
+            self.assertEqual(sheets[0].attrib.get("name"), "Start Here")
+            shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
+            self.assertIn("LIVE MARKET FEEDS REQUIRE AN INTERNET CONNECTION", shared_strings)
+            self.assertIn("Microsoft Financial Sample Excel Workbook for Power BI", shared_strings)
+            table_files = [name for name in archive.namelist() if name.startswith("xl/tables/table") and name.endswith(".xml")]
+            self.assertGreaterEqual(len(table_files), 1)
+            table_xml = "\n".join(archive.read(name).decode("utf-8") for name in table_files)
+            self.assertIn('name="MarketObservations"', table_xml)
+            worksheet_xml = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist() if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"))
+            self.assertIn("MarketObservations", worksheet_xml)
+            self.assertNotIn("#REF!", worksheet_xml)
+
+    def test_powerquery_and_powerpoint_guidance_are_included(self):
+        output = build_workbook(self.fx, self.bills, self.refresh)
+        with zipfile.ZipFile(io.BytesIO(output)) as archive:
+            shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
+            self.assertIn("Power Query", shared_strings)
+            self.assertIn("Refresh data when opening the file", shared_strings)
+            self.assertIn("Create a Video", shared_strings)
 
     def test_report_includes_all_historical_rows_in_history_sheets(self):
         output = build_workbook(self.fx, self.bills, self.refresh)
