@@ -936,9 +936,422 @@ def build_workbook(fx, bills, refresh):
     summary.set_margins(0.25, 0.25, 0.45, 0.45)
     summary.set_header("&CKenya Financial Analytics")
     summary.set_footer("&LConfidential research output&CPage &P of &N&RSource: Central Bank of Kenya")
-    summary.activate()
+    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh)
+    start_page.activate()
+    start_page.set_first_sheet()
     workbook.close()
     return output.getvalue()
+
+
+def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
+    """Add a guided start page, portfolio models and Power BI-ready data."""
+    from datetime import datetime, time
+
+    navy, teal, blue, gold = "#102A43", "#087F8C", "#356BB3", "#D5A43B"
+    ink, muted, pale, pale_blue, white = "#243B53", "#627D98", "#F3F6F9", "#EAF1F8", "#FFFFFF"
+    green = "#16835D"
+    title = workbook.add_format({"bold": True, "font_name": "Aptos Display", "font_size": 22, "font_color": white, "bg_color": navy, "valign": "vcenter"})
+    subtitle = workbook.add_format({"font_size": 10, "font_color": "#D7E3ED", "bg_color": navy, "valign": "vcenter", "text_wrap": True})
+    section = workbook.add_format({"bold": True, "font_size": 11, "font_color": white, "bg_color": teal})
+    label = workbook.add_format({"bold": True, "font_size": 9, "font_color": muted, "bg_color": pale, "text_wrap": True, "valign": "vcenter"})
+    value = workbook.add_format({"bold": True, "font_name": "Aptos Display", "font_size": 12, "font_color": navy, "bg_color": pale, "text_wrap": True, "valign": "vcenter"})
+    body = workbook.add_format({"font_size": 9, "font_color": ink, "text_wrap": True, "valign": "top"})
+    note = workbook.add_format({"font_size": 9, "font_color": muted, "bg_color": pale_blue, "text_wrap": True, "valign": "top"})
+    alert = workbook.add_format({"bold": True, "font_size": 12, "font_color": "#7A4A00", "bg_color": "#FFF1CC", "border": 1, "border_color": gold, "text_wrap": True, "valign": "vcenter"})
+    link = workbook.add_format({"font_size": 9, "font_color": blue, "underline": True, "text_wrap": True})
+    header = workbook.add_format({"bold": True, "font_size": 9, "font_color": white, "bg_color": navy, "text_wrap": True, "valign": "vcenter", "bottom": 2, "bottom_color": teal})
+    code = workbook.add_format({"font_name": "Consolas", "font_size": 8, "font_color": ink, "bg_color": "#F6F8FA", "text_wrap": True, "valign": "top"})
+    input_money = workbook.add_format({"font_size": 10, "font_color": "#0000FF", "bg_color": "#FFF2CC", "num_format": '"KES " #,##0.00;[Red]("KES " #,##0.00);-'})
+    input_pct = workbook.add_format({"font_size": 10, "font_color": "#0000FF", "bg_color": "#FFF2CC", "num_format": '0.00%;[Red](0.00%);-'})
+    calc_money = workbook.add_format({"font_size": 10, "font_color": "#000000", "num_format": '"KES " #,##0.00;[Red]("KES " #,##0.00);-'})
+    calc_pct = workbook.add_format({"font_size": 10, "font_color": "#000000", "num_format": '0.00%;[Red](0.00%);-'})
+    calc_num = workbook.add_format({"font_size": 10, "font_color": "#000000", "num_format": '#,##0.0000;[Red](#,##0.0000);-'})
+    total_money = workbook.add_format({"bold": True, "font_size": 10, "font_color": navy, "top": 2, "top_color": teal, "num_format": '"KES " #,##0.00;[Red]("KES " #,##0.00);-'})
+    total_pct = workbook.add_format({"bold": True, "font_size": 10, "font_color": navy, "top": 2, "top_color": teal, "num_format": "0.00%"})
+
+    latest_fx = max((as_date(r["observation_date"]) for r in fx), default=None)
+    latest_bill = max((as_date(r["auction_date"]) for r in bills), default=None)
+    last_import = (refresh or {}).get("completed_at")
+    if last_import and getattr(last_import, "tzinfo", None):
+        last_import = last_import.astimezone(timezone.utc).replace(tzinfo=None)
+    if last_import:
+        imported_label = last_import.strftime("%d %b %Y, %H:%M UTC")
+    else:
+        imported_label = "Not recorded"
+
+    # First-open landing page: macro-free XLSX files cannot display a VBA modal.
+    start = workbook.add_worksheet("Start Here")
+    start.hide_gridlines(2)
+    start.set_tab_color(gold)
+    start.set_column("A:A", 3)
+    start.set_column("B:B", 27)
+    start.set_column("C:G", 25)
+    start.set_column("H:H", 3)
+    start.merge_range("B1:G1", "KENYA FINANCIAL ANALYTICS", title)
+    start.merge_range("B2:G2", "MARKET RESEARCH WORKBOOK  /  CBK DATA  /  PORTFOLIO MODELLING", subtitle)
+    start.set_row(3, 48)
+    start.merge_range(
+        "B4:G4",
+        "IMPORTANT — LIVE MARKET FEEDS REQUIRE AN INTERNET CONNECTION. "
+        "This workbook opens with the latest saved snapshot. For live refresh, "
+        "complete the one-time Power Query setup on the Power BI Guide sheet, "
+        "then use Data → Refresh All. In Excel Connection Properties, enable "
+        "Refresh data when opening the file. Without internet, the last saved "
+        "snapshot remains available.",
+        alert,
+    )
+    start.merge_range("B6:G6", "CURRENT MARKET SNAPSHOT", section)
+    snapshot = [
+        ("Latest FX observation", latest_fx.strftime("%d %b %Y") if latest_fx else "No FX data"),
+        ("Latest Treasury-bill auction", latest_bill.strftime("%d %b %Y") if latest_bill else "No auction data"),
+        ("Last recorded import", imported_label),
+        ("Refresh status", str((refresh or {}).get("status", "No refresh record"))),
+    ]
+    for row, (name, val) in enumerate(snapshot, start=6):
+        start.write(row, 1, name, label)
+        start.merge_range(row, 2, row, 6, val, value)
+        start.set_row(row, 25)
+    start.merge_range("B12:G12", "WORKBOOK NAVIGATION", section)
+    sections = [
+        ("Executive Summary", "Headline FX and Treasury indicators with market charts."),
+        ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and performance graphs."),
+        ("Portfolio Model", "Editable KES positions and user assumptions; Treasury yields link to the market table."),
+        ("FX Basket Model", "Adjust currency weights and reference capital for a historical FX quote scenario."),
+        ("Power BI Data", "A tidy, typed fact table with date, instrument, value, units and source attribution."),
+        ("Power BI Guide", "One-time Excel Power Query refresh and Power BI connection instructions."),
+        ("FX History / Treasury Bills", "Full published observations and CBK source links."),
+        ("Key Findings / Methodology / Data Dictionary", "Written interpretation, definitions and limitations."),
+        ("Design References", "Professional Microsoft Excel and Power BI examples used as design benchmarks."),
+    ]
+    for row, (name, desc) in enumerate(sections, start=13):
+        start.write(row, 1, name, label)
+        start.merge_range(row, 2, row, 6, desc, body)
+        start.set_row(row, 25)
+    start.merge_range(
+        "B24:G25",
+        "Blue text on pale-yellow cells indicates editable assumptions. Black text indicates calculated outputs. "
+        "Market observations retain CBK source attribution. User-entered portfolio assumptions remain in this file "
+        "and are not uploaded to the KFA market database.",
+        note,
+    )
+    start.merge_range(
+        "B27:G28",
+        "This download is a macro-free .xlsx file. The internet reminder is displayed on this first sheet instead of a VBA modal pop-up, so the customer does not need to enable macros just to open the workbook.",
+        note,
+    )
+    start.write_url("B30", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
+    start.write_url("B31", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
+
+    # Normalized fact table for Excel Tables, Power BI and future data models.
+    data_sheet = workbook.add_worksheet("Power BI Data")
+    data_sheet.hide_gridlines(2)
+    data_sheet.set_tab_color(blue)
+    data_sheet.freeze_panes(4, 0)
+    data_sheet.set_column("A:A", 17)
+    data_sheet.set_column("B:C", 18)
+    data_sheet.set_column("D:D", 14)
+    data_sheet.set_column("E:E", 16)
+    data_sheet.set_column("F:F", 36)
+    data_sheet.set_column("G:G", 17)
+    data_sheet.set_column("H:I", 22)
+    data_sheet.set_column("J:J", 18)
+    data_sheet.set_column("K:K", 26)
+    data_sheet.set_column("L:L", 58)
+    data_sheet.set_column("M:M", 24)
+    data_sheet.merge_range("A1:M1", "POWER BI-READY MARKET OBSERVATIONS", title)
+    data_sheet.merge_range("A2:M2", "One row per published FX observation or Treasury-bill auction/tenor; units and sources are explicit.", note)
+    data_sheet.merge_range("A3:M3", "Offline snapshot included. Follow Power BI Guide to connect this table to the internet feed for refresh.", note)
+    rows = []
+    def excel_timestamp(v):
+        if isinstance(v, datetime) and getattr(v, "tzinfo", None):
+            return v.astimezone(timezone.utc).replace(tzinfo=None)
+        return v if isinstance(v, (datetime, date)) else str(v or "")
+    for r in fx:
+        rows.append([
+            datetime.combine(as_date(r["observation_date"]), time.min), "FX", r["instrument"], None,
+            float(r["rate"]), "KES per one unit of foreign currency", None, None, None, None,
+            r["source"], r["source_url"], excel_timestamp(r["imported_at"]),
+        ])
+    for r in bills:
+        tenor = int(r["tenor_days"])
+        rate = float(r["accepted_rate"])
+        price = float(r["price"]) if r["price"] is not None else 100 / (1 + rate * tenor / 365)
+        rows.append([
+            datetime.combine(as_date(r["auction_date"]), time.min), "Treasury bill", f"TBILL-{tenor}D", tenor,
+            rate, "Annual accepted yield (decimal)", price,
+            float(r["amount_offered"]) if r["amount_offered"] is not None else None,
+            float(r["amount_accepted"]) if r["amount_accepted"] is not None else None,
+            r["issue_number"], r["source"], r["source_url"], excel_timestamp(r["imported_at"]),
+        ])
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    if not rows:
+        rows = [[None] * 13]
+    data_sheet.add_table(
+        3, 0, 3 + len(rows), 12,
+        {
+            "name": "MarketObservations",
+            "style": "Table Style Medium 2",
+            "columns": [
+                {"header": "Observation Date"}, {"header": "Series Type"}, {"header": "Instrument"},
+                {"header": "Tenor (Days)"}, {"header": "Value"}, {"header": "Unit"},
+                {"header": "Price per KES 100"}, {"header": "Amount Offered (KES)"},
+                {"header": "Amount Accepted (KES)"}, {"header": "Issue Number"},
+                {"header": "Published Source"}, {"header": "Source URL"}, {"header": "Imported At"},
+            ],
+            "data": rows,
+        },
+    )
+    data_sheet.set_column("A:A", 17, workbook.add_format({"num_format": "dd-mmm-yyyy"}))
+    data_sheet.set_column("D:D", 14, workbook.add_format({"num_format": "0"}))
+    data_sheet.set_column("E:E", 16, workbook.add_format({"num_format": '#,##0.0000;[Red](#,##0.0000);-'}))
+    data_sheet.set_column("G:I", 22, workbook.add_format({"num_format": '#,##0.0000;[Red](#,##0.0000);-'}))
+
+    # Fixed-income portfolio inputs and linked calculations.
+    model = workbook.add_worksheet("Portfolio Model")
+    model.hide_gridlines(2)
+    model.set_tab_color(green)
+    model.freeze_panes(5, 0)
+    for col, width in enumerate([30, 22, 20, 20, 24, 17, 22, 42]):
+        model.set_column(col, col, width)
+    model.merge_range("A1:H1", "FIXED-INCOME PORTFOLIO MODEL", title)
+    model.merge_range("A2:H2", "Enter KES market values and your own assumptions. Treasury-bill expected yields link to the latest connected CBK auction observations.", note)
+    model.merge_range("A4:H4", "Yellow cells with blue text are editable assumptions. Rates are annual decimal figures.", note)
+    headers = ["Asset / Position", "Market Value (KES)", "Expected Annual Return", "Volatility Assumption", "Expected Annual P&L (KES)", "Portfolio Weight", "Weighted Risk Contribution", "Return / Assumption Basis"]
+    model.write_row(4, 0, headers, header)
+    assets = [
+        ("91-day Treasury Bill", 91, "Latest CBK accepted yield"),
+        ("182-day Treasury Bill", 182, "Latest CBK accepted yield"),
+        ("364-day Treasury Bill", 364, "Latest CBK accepted yield"),
+        ("Government Bond", None, "User-entered return assumption"),
+        ("Cash / Deposits", None, "User-entered return assumption"),
+        ("Other Investment", None, "User-entered return assumption"),
+    ]
+    first, last = 5, 10
+    total_row = 11
+    total_excel = total_row + 1
+    for i, (name, tenor, basis) in enumerate(assets):
+        r = first + i
+        er = r + 1
+        model.write(r, 0, name, body)
+        model.write_number(r, 1, 0, input_money)
+        if tenor:
+            model.write_formula(
+                r, 2,
+                f'=IFERROR(LOOKUP(2,1/((MarketObservations[Series Type]="Treasury bill")*(MarketObservations[Tenor (Days)]={tenor})),MarketObservations[Value]),0)',
+                calc_pct, 0,
+            )
+        else:
+            model.write_number(r, 2, 0, input_pct)
+        model.write_number(r, 3, 0, input_pct)
+        model.write_formula(r, 4, f"=B{er}*C{er}", calc_money, 0)
+        model.write_formula(r, 5, f"=IFERROR(B{er}/$B\${total_excel},0)", calc_pct, 0)
+        model.write_formula(r, 6, f"=F{er}*D{er}", calc_pct, 0)
+        model.write(r, 7, basis, body)
+    model.write(total_row, 0, "TOTAL PORTFOLIO", total_money)
+    model.write_formula(total_row, 1, f"=SUM(B{first + 1}:B{last + 1})", total_money, 0)
+    model.write_blank(total_row, 2, None, total_money)
+    model.write_blank(total_row, 3, None, total_money)
+    model.write_formula(total_row, 4, f"=SUM(E{first + 1}:E{last + 1})", total_money, 0)
+    model.write_formula(total_row, 5, f"=SUM(F{first + 1}:F{last + 1})", total_pct, 0)
+    model.write_formula(total_row, 6, f"=SQRT(SUMSQ(G{first + 1}:G{last + 1}))", total_pct, 0)
+    model.write(total_row, 7, "Assumes zero correlations; replace volatility inputs with reviewed estimates.", note)
+    model.set_row(1, 32)
+    model.set_row(3, 32)
+    model.set_row(4, 34)
+    model.set_row(total_row, 26)
+    model.autofilter(4, 0, last, 7)
+    model.conditional_format(first, 5, last, 5, {"type": "data_bar", "bar_color": teal, "bar_solid": True})
+
+    # Dashboard charts and linked metrics.
+    dash = workbook.add_worksheet("Portfolio Dashboard")
+    dash.hide_gridlines(2)
+    dash.set_tab_color(green)
+    dash.set_column("A:A", 23)
+    dash.set_column("B:B", 19)
+    dash.set_column("C:C", 4)
+    dash.set_column("D:D", 24)
+    dash.set_column("E:E", 19)
+    dash.set_column("F:F", 4)
+    dash.set_column("G:G", 24)
+    dash.set_column("H:H", 19)
+    dash.merge_range("A1:H1", "PORTFOLIO DASHBOARD", title)
+    dash.merge_range("A2:H2", "Change yellow input cells on Portfolio Model to update the KPIs and charts.", note)
+    kpis = [
+        ("Portfolio Value", "B5", f"='Portfolio Model'!B{total_excel}", calc_money, 0),
+        ("Expected Annual Return", "D5", f"=IFERROR('Portfolio Model'!E{total_excel}/'Portfolio Model'!B{total_excel},0)", calc_pct, 0),
+        ("Expected Annual P&L", "F5", f"='Portfolio Model'!E{total_excel}", calc_money, 0),
+        ("Estimated Annual Volatility", "H5", f"='Portfolio Model'!G{total_excel}", calc_pct, 0),
+        ("One-day VaR (95%)", "B8", "=1.645*H5*B5/SQRT(252)", calc_money, 0),
+        ("Concentration (HHI)", "D8", f"=SUMSQ('Portfolio Model'!F{first + 1}:F{last + 1})", calc_num, 0),
+        ("Funded Positions", "F8", f'=COUNTIF(\'Portfolio Model\'!B{first + 1}:B{last + 1},">0")', calc_num, 0),
+        ("Allocation Check", "H8", f'=IF(ABS(\'Portfolio Model\'!F{total_excel}-1)<0.0001,"Fully allocated","Review weights")', body, "No funded positions"),
+    ]
+    for label_text, cell, formula, fmt, cached in kpis:
+        letters = "".join(ch for ch in cell if ch.isalpha())
+        row_num = int("".join(ch for ch in cell if ch.isdigit()))
+        col_num = ord(letters) - ord("A")
+        dash.write(row_num - 2, col_num, label_text, label)
+        dash.merge_range(row_num - 1, col_num, row_num, min(col_num + 1, 7), "", fmt)
+        dash.write_formula(row_num - 1, col_num, formula, fmt, cached)
+    dash.merge_range("A10:H11", "Expected P&L equals position value multiplied by its expected annual return. Volatility and one-day VaR use an independent-position approximation with zero correlations; they are not a covariance-based risk model or forecast.", note)
+    allocation = workbook.add_chart({"type": "doughnut"})
+    allocation.add_series({
+        "name": "Portfolio weight",
+        "categories": ["Portfolio Model", first, 0, last, 0],
+        "values": ["Portfolio Model", first, 5, last, 5],
+        "data_labels": {"category": True, "percentage": True},
+    })
+    allocation.set_title({"name": "Portfolio allocation"})
+    allocation.set_legend({"position": "bottom"})
+    allocation.set_hole_size(58)
+    allocation.set_size({"width": 520, "height": 310})
+    dash.insert_chart("A13", allocation)
+    pnl = workbook.add_chart({"type": "column"})
+    pnl.add_series({
+        "name": "Expected annual P&L (KES)",
+        "categories": ["Portfolio Model", first, 0, last, 0],
+        "values": ["Portfolio Model", first, 4, last, 4],
+        "fill": {"color": teal}, "border": {"none": True},
+        "data_labels": {"value": True, "num_format": '"KES " #,##0'},
+    })
+    pnl.set_title({"name": "Expected annual P&L by position"})
+    pnl.set_y_axis({"name": "KES", "num_format": '"KES " #,##0'})
+    pnl.set_legend({"none": True})
+    pnl.set_size({"width": 520, "height": 310})
+    dash.insert_chart("E13", pnl)
+
+    # FX currency basket model mirroring the app's portfolio workspace.
+    basket = workbook.add_worksheet("FX Basket Model")
+    basket.hide_gridlines(2)
+    basket.set_tab_color(blue)
+    for col, width in enumerate([22, 18, 18, 23, 16, 22, 38, 28]):
+        basket.set_column(col, col, width)
+    basket.merge_range("A1:H1", "FX EXPOSURE BASKET MODEL", title)
+    basket.merge_range("A2:H2", "A historical KES-per-foreign-currency quote basket. Edit capital and weights to explore a reference scenario.", note)
+    basket.write("A4", "Starting reference value (KES)", label)
+    basket.write_number("B4", 1000000, input_money)
+    basket.write("D4", "Total allocation", label)
+    basket.write_formula("E4", "=SUM(E7:E9)", calc_pct, 1)
+    basket.write_row("A6", ["Currency Pair", "Latest Quote", "First Quote", "Cumulative Quote Change", "Weight", "Weighted Contribution", "Interpretation", "Source"], header)
+    for i, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES"), start=6):
+        er = i + 1
+        basket.write(i, 0, pair, body)
+        basket.write_formula(i, 1, f'=IFERROR(LOOKUP(2,1/((MarketObservations[Series Type]="FX")*(MarketObservations[Instrument]=A{er})),MarketObservations[Value]),0)', calc_num, 0)
+        basket.write_formula(i, 2, f'=IFERROR(SUMIFS(MarketObservations[Value],MarketObservations[Series Type],"FX",MarketObservations[Instrument],A{er},MarketObservations[Observation Date],MINIFS(MarketObservations[Observation Date],MarketObservations[Series Type],"FX",MarketObservations[Instrument],A{er})),0)', calc_num, 0)
+        basket.write_formula(i, 3, f"=IFERROR(B{er}/C{er}-1,0)", calc_pct, 0)
+        basket.write_number(i, 4, (0.4, 0.3, 0.3)[i - 6], input_pct)
+        basket.write_formula(i, 5, f"=D{er}*E{er}", calc_pct, 0)
+        basket.write(i, 6, "Higher KES/unit quote means more KES per foreign-currency unit.", body)
+        basket.write(i, 7, "Central Bank of Kenya", body)
+    basket.write("A11", "Weighted basket change", total_money)
+    basket.write_formula("F11", "=SUM(F7:F9)", total_pct, 0)
+    basket.write("A12", "Indicative ending value (KES)", total_money)
+    basket.write_formula("F12", "=B4*(1+F11)", total_money, 1000000)
+    basket.merge_range("A14:H16", "Limitation: currency-pair histories can start on different dates. This uses each pair's first and latest stored quote, not an aligned daily investable portfolio return. It excludes conversion spreads, carry, financing, taxes, rebalancing and execution costs.", note)
+    fx_chart = workbook.add_chart({"type": "bar"})
+    fx_chart.add_series({"name": "Weight", "categories": ["FX Basket Model", 6, 0, 8, 0], "values": ["FX Basket Model", 6, 4, 8, 4], "fill": {"color": blue}, "border": {"none": True}, "data_labels": {"value": True, "num_format": "0%"}})
+    fx_chart.set_title({"name": "FX basket allocation"})
+    fx_chart.set_legend({"none": True})
+    fx_chart.set_size({"width": 520, "height": 300})
+    basket.insert_chart("A18", fx_chart)
+
+    # Query recipe and refresh instructions. The customer configures the
+    # connection once in Excel; the macro-free file itself stores no credentials.
+    guide = workbook.add_worksheet("Power BI Guide")
+    guide.hide_gridlines(2)
+    guide.set_tab_color(teal)
+    guide.set_column("A:A", 5)
+    guide.set_column("B:B", 35)
+    guide.set_column("C:C", 105)
+    guide.merge_range("B1:C1", "LIVE MARKET CONNECTION & POWER BI GUIDE", title)
+    guide.merge_range("B2:C2", "Public, read-only KFA market API. Official CBK observations retain source attribution.", note)
+    guide.merge_range("B4:C4", "ONE-TIME EXCEL SETUP", section)
+    steps = [
+        ("1. Create a query", "In Excel for Windows, select Data → Get Data → From Other Sources → Blank Query."),
+        ("2. Open Advanced Editor", "In Power Query Editor, select Home → Advanced Editor and paste the M code below."),
+        ("3. Load the table", "Name the query MarketObservations. Use Close & Load To… and load the result to Power BI Data at A5, replacing the saved snapshot table after making a backup if needed."),
+        ("4. Preserve formulas", "Select the loaded table → Table Design → Table Name. Set its name to MarketObservations. Portfolio model formulas use this exact table name."),
+        ("5. Refresh on opening", "Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. Optionally set a refresh interval."),
+        ("6. Offline access", "When offline, the last successfully saved data remains in the workbook. Save a fresh copy before offline presentations."),
+    ]
+    for row, (heading, detail) in enumerate(steps, start=5):
+        guide.write(row - 1, 1, heading, label)
+        guide.write(row - 1, 2, detail, body)
+        guide.set_row(row - 1, 32)
+    guide.merge_range("B12:C12", "POWER QUERY M CODE — COPY INTO ADVANCED EDITOR", section)
+    m = [
+        "let",
+        '    BaseUrl = "https://kenya-financial-analytics.vercel.app",',
+        '    Raw = Json.Document(Web.Contents(BaseUrl, [RelativePath="api/market", Timeout=#duration(0,0,1,0)])),',
+        "    FxRows = List.Transform(Raw[fx], (r) => [",
+        '        #"Observation Date" = Date.FromText(r[date]),',
+        '        #"Series Type" = "FX",',
+        "        Instrument = Text.From(r[instrument]),",
+        '        #"Tenor (Days)" = null,',
+        "        Value = Number.From(r[value]),",
+        '        Unit = "KES per one unit of foreign currency",',
+        '        #"Price per KES 100" = null,',
+        '        #"Amount Offered (KES)" = null,',
+        '        #"Amount Accepted (KES)" = null,',
+        '        #"Issue Number" = null,',
+        '        #"Published Source" = Text.From(r[source]),',
+        '        #"Source URL" = Text.From(r[source_url]),',
+        '        #"Imported At" = try DateTimeZone.From(r[imported_at]) otherwise null',
+        "    ]),",
+        "    BillRows = List.Transform(Raw[bills], (r) => [",
+        '        #"Observation Date" = Date.FromText(r[date]),',
+        '        #"Series Type" = "Treasury bill",',
+        '        Instrument = "TBILL-" & Text.From(r[tenor_days]) & "D",',
+        '        #"Tenor (Days)" = Int64.From(r[tenor_days]),',
+        "        Value = Number.From(r[rate]),",
+        '        Unit = "Annual accepted yield (decimal)",',
+        '        #"Price per KES 100" = try Number.From(r[price]) otherwise null,',
+        '        #"Amount Offered (KES)" = try Number.From(r[amount_offered]) otherwise null,',
+        '        #"Amount Accepted (KES)" = try Number.From(r[amount_accepted]) otherwise null,',
+        '        #"Issue Number" = try Text.From(r[issue_number]) otherwise null,',
+        '        #"Published Source" = Text.From(r[source]),',
+        '        #"Source URL" = Text.From(r[source_url]),',
+        '        #"Imported At" = try DateTimeZone.From(r[imported_at]) otherwise null',
+        "    ]),",
+        "    Combined = Table.FromRecords(List.Combine({FxRows, BillRows})),",
+        '    Types = Table.TransformColumnTypes(Combined, {{"Observation Date", type date}, {"Series Type", type text}, {"Instrument", type text}, {"Tenor (Days)", Int64.Type}, {"Value", type number}, {"Unit", type text}, {"Price per KES 100", type number}, {"Amount Offered (KES)", type number}, {"Amount Accepted (KES)", type number}, {"Issue Number", type text}, {"Published Source", type text}, {"Source URL", type text}, {"Imported At", type datetimezone}})',
+        "in",
+        "    Types",
+    ]
+    for row, line in enumerate(m, start=13):
+        guide.write(row - 1, 2, line, code)
+        guide.set_row(row - 1, 18)
+    code_end = 12 + len(m)
+    guide.merge_range(code_end + 1, 1, code_end + 3, 2, "Power BI Desktop: Get Data → Web and connect to the same API URL, then normalize the FX and Treasury-bill arrays into a single fact table. For scheduled Power BI Service refresh, publish the model and configure the web source according to your tenant policy.", note)
+    guide.write_url(code_end + 5, 1, "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live market API")
+    guide.write_url(code_end + 6, 1, "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-datasets", link, string="Microsoft Power BI sample workbook library")
+
+    # Public references used for the information architecture and data workflow.
+    refs = workbook.add_worksheet("Design References")
+    refs.hide_gridlines(2)
+    refs.set_tab_color(muted)
+    for col, width in enumerate([34, 72, 66, 70]):
+        refs.set_column(col, col, width)
+    refs.merge_range("A1:D1", "DESIGN REFERENCES & BENCHMARKS", title)
+    refs.merge_range("A2:D2", "Microsoft's public examples informed the reporting layout, clean data layer, charting and refresh workflow. These are design references; CBK remains the source of Kenyan market observations.", note)
+    refs.write_row(3, 0, ["Reference", "What it demonstrates", "How it informed KFA", "URL"], header)
+    refs_data = [
+        ["Microsoft Financial Sample Excel Workbook for Power BI", "Downloadable financial dataset organized by market segment and country/region.", "Clean source data structure with explicit fields; KFA adds a typed MarketObservations fact table for FX and Treasury bills.", "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-financial-download"],
+        ["Microsoft Power BI sample datasets", "Catalogue of PBIX, PBIT, Excel and SQL samples, including financial workbook examples.", "Separates reusable data from finished reports; KFA separates market facts from its executive and portfolio dashboards.", "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-datasets"],
+        ["Microsoft: Create a report from an Excel workbook in Power BI", "Data preparation and transformation before report visuals and slicers.", "Dedicated normalized data table, then summary and portfolio visuals on separate sheets.", "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-excel-stunning-report"],
+        ["Microsoft Excel: Refresh an external data connection", "Refresh All, refresh-on-open and refresh-interval connection properties.", "Opening notice and one-time refresh workflow are documented for customers.", "https://support.microsoft.com/en-us/excel/refresh-an-external-data-connection-in-excel"],
+        ["Microsoft Excel dashboard guidance", "Tables, Power Query, charts, PivotTables, slicers and timelines.", "The workbook has a data layer, calculated model layer and separate visual layer.", "https://excel.cloud.microsoft/create/en/dashboards/"],
+    ]
+    for row, item in enumerate(refs_data, start=4):
+        refs.write(row, 0, item[0], body)
+        refs.write(row, 1, item[1], body)
+        refs.write(row, 2, item[2], body)
+        refs.write_url(row, 3, item[3], link, string=item[3])
+        refs.set_row(row, 62)
+    refs.autofilter(3, 0, 3 + len(refs_data), 3)
+    refs.freeze_panes(4, 0)
+
+    return start
 
 
 class handler(BaseHTTPRequestHandler):
