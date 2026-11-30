@@ -1106,7 +1106,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
             rate, "Annual accepted yield (decimal)", price,
             float(r["amount_offered"]) if r["amount_offered"] is not None else None,
             float(r["amount_accepted"]) if r["amount_accepted"] is not None else None,
-            r["issue_number"], r["source"], r["source_url"], excel_timestamp(r["imported_at"]),
+            r["issue_number"], r["source"], r["source_url"], excel_timestamp(r.get("imported_at")),
         ])
     rows.sort(key=lambda r: (r[0], r[1], r[2]))
     if not rows:
