@@ -4,7 +4,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 
-from api.report import build_workbook
+from api.report import build_live_workbook, build_workbook
 
 
 class FinancialReportTests(unittest.TestCase):
@@ -88,6 +88,38 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("D5A43B", styles_xml)
             self.assertIn("numFmt", styles_xml)
 
+    def test_live_workbook_has_macro_query_table_and_refresh_button(self):
+        from pyopenvba import ExcelFile, PowerQueryWorkbook
+
+        output = build_live_workbook(self.fx, self.bills, self.refresh)
+        self.assertTrue(output.startswith(b"PK"))
+        with zipfile.ZipFile(io.BytesIO(output)) as archive:
+            self.assertIsNone(archive.testzip())
+            names = archive.namelist()
+            self.assertIn("xl/vbaProject.bin", names)
+            self.assertIn("xl/connections.xml", names)
+            self.assertIn("xl/drawings/vmlDrawing1.vml", names)
+            button_xml = archive.read("xl/drawings/vmlDrawing1.vml").decode("utf-8")
+            self.assertIn("REFRESH LIVE MARKET DATA", button_xml)
+            self.assertIn("RefreshLiveMarketData", button_xml)
+            self.assertIn("macroEnabled.main+xml", archive.read("[Content_Types].xml").decode("utf-8"))
+
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "market-report.xlsm"
+            path.write_bytes(output)
+            with ExcelFile(path) as excel_file:
+                self.assertIn("KFARefresh", excel_file.module_names())
+                self.assertIn("Public Sub RefreshLiveMarketData()", excel_file.get_module("KFARefresh"))
+            with PowerQueryWorkbook(path) as query_book:
+                query = query_book.query("KFA_MarketObservations")
+                self.assertEqual(query.target_name, "MarketObservations")
+                self.assertFalse(query.refresh.on_open)
+                self.assertFalse(query.refresh.background)
+                self.assertTrue(query.refresh.in_refresh_all)
+
     def test_workbook_opens_on_live_feed_notice_and_contains_powerbi_table(self):
         output = build_workbook(self.fx, self.bills, self.refresh)
         with zipfile.ZipFile(io.BytesIO(output)) as archive:
@@ -97,6 +129,24 @@ class FinancialReportTests(unittest.TestCase):
             self.assertEqual(sheets[0].attrib.get("name"), "Start Here")
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             self.assertIn("LIVE MARKET FEEDS REQUIRE AN INTERNET CONNECTION", shared_strings)
+            self.assertIn("Internet / API status", shared_strings)
+            self.assertIn("Ctrl+Alt+F9", shared_strings)
+            worksheet_xml = "\\n".join(
+                archive.read(name).decode("utf-8")
+                for name in archive.namelist()
+                if name.startswith("xl/worksheets/sheet") and name.endswith(".xml")
+            )
+            self.assertIn("WEBSERVICE", worksheet_xml)
+            self.assertIn("/api/status", worksheet_xml)
+            start_sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            status_cell = next(
+                cell for cell in start_sheet.findall(f"{main_ns}sheetData/{main_ns}row/{main_ns}c")
+                if cell.attrib.get("r") == "C3"
+            )
+            status_formula = status_cell.find(f"{main_ns}f")
+            self.assertIsNotNone(status_formula)
+            self.assertIn("WEBSERVICE", status_formula.text or "")
+            self.assertNotIn("C14", [cell.attrib.get("r") for cell in start_sheet.iter(f"{main_ns}c")])
             self.assertIn("Microsoft Financial Sample Excel Workbook for Power BI", shared_strings)
             table_files = [name for name in archive.namelist() if name.startswith("xl/tables/table") and name.endswith(".xml")]
             self.assertGreaterEqual(len(table_files), 1)
@@ -116,8 +166,8 @@ class FinancialReportTests(unittest.TestCase):
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             self.assertIn("Power Query", shared_strings)
             self.assertIn("Refresh data when opening the file", shared_strings)
-            self.assertIn("Create a Video", shared_strings)
-            self.assertIn("POWERPOINT PRESENTATION HANDOFF", shared_strings)
+            self.assertIn("DOWNLOAD READY POWERPOINT PRESENTATION", shared_strings)
+            self.assertIn("Download the PowerPoint presentation (.pptx)", shared_strings)
 
     def test_report_includes_all_historical_rows_in_history_sheets(self):
         output = build_workbook(self.fx, self.bills, self.refresh)

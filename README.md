@@ -33,7 +33,7 @@ The interface brings sixteen focused workspaces into one responsive research env
 | Portfolio | Weighted currency basket using aligned observations |
 | Historical Market Explorer | Filterable historical observations and data export |
 | Research Intelligence | Moving-average trend research |
-| Financial Reports | Detailed downloadable workbook with key findings, FX risk and return analysis, tenor-level Treasury-bill auction analysis, full source-linked histories, methodology and a data dictionary |
+| Financial Reports | Detailed Excel snapshot, generated PowerPoint market briefing and normalized Power BI market-data export |
 
 ## Data architecture
 
@@ -55,7 +55,9 @@ The importer uses the sensitive Vercel environment variables `DATABASE_URL` and 
 
 - `/api/market` — read-only market data and service health.
 - `/api/refresh` — authenticated market-data ingestion.
-- `/api/report` — financial report generation.
+- `/api/report` — macro-enabled Excel workbook generation with an embedded public Power Query, a `REFRESH LIVE MARKET DATA` button, and dependent dashboard recalculation.
+- `/api/presentation` — six-slide PowerPoint generated from the latest stored CBK observations.
+- `/api/powerbi` — normalized CSV for Power BI and Power Query, served without database credentials.
 
 ## Security and privacy
 
@@ -86,6 +88,16 @@ npm run test:e2e
 ```
 
 The automated finance tests cover Treasury-bill conventions, bond valuation and cash flows, option pricing, risk measures, yield-curve calculations, portfolio metrics and workspace registration. The browser acceptance suite checks module navigation and workspace behaviour.
+
+## Power BI workflow
+
+The Financial Reports workspace downloads a normalized CSV snapshot in one click. For a refreshable Power BI model, use the static `https://kenya-financial-analytics.vercel.app/api/powerbi` Web source and the M query in `excel/KFA_MarketObservations.pq`. Set the source credentials to Anonymous. The exact setup and service-refresh steps are in [`docs/powerbi.md`](docs/powerbi.md). The CSV contains the observations currently stored by KFA; refresh does not cause a new CBK import.
+
+The repository does not include a `.pbix` or `.pbit`: Power BI Desktop is required to create and validate those binary report files, and it is not installed in the authoring environment. The repeatable refresh path uses the public Web source so the report owner can publish the report and configure service credentials and refresh in their own Power BI tenant.
+
+## Excel workbook workflow
+
+In the website's **Financial Reports** workspace, select **Download Excel workbook (.xlsm)**. The workbook opens on **Start Here**, which links to the report and analysis sheets. Select **REFRESH LIVE MARKET DATA** to refresh the embedded KFA Power Query table and recalculate its dependent charts and model formulas. On first use, choose **Anonymous** for the public KFA API if Excel asks for a data-source permission. A downloaded `.xlsm` may require the user to unblock the file in Windows Properties and enable macros in Excel; if macros remain disabled, use **Data → Refresh All** after the same one-time source permission setup. The macro only requests the workbook's declared data refresh and recalculates the workbook; it does not run shell commands, access files, or upload workbook contents.
 
 ## Disclaimer
 
