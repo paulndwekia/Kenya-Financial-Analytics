@@ -106,6 +106,15 @@ class FinancialReportTests(unittest.TestCase):
             )
             self.assertIn("WEBSERVICE", worksheet_xml)
             self.assertIn("/api/status", worksheet_xml)
+            start_sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            status_cell = next(
+                cell for cell in start_sheet.findall(f"{main_ns}sheetData/{main_ns}row/{main_ns}c")
+                if cell.attrib.get("r") == "C3"
+            )
+            status_formula = status_cell.find(f"{main_ns}f")
+            self.assertIsNotNone(status_formula)
+            self.assertIn("WEBSERVICE", status_formula.text or "")
+            self.assertNotIn('r="C14"', worksheet_xml)
             self.assertIn("Microsoft Financial Sample Excel Workbook for Power BI", shared_strings)
             table_files = [name for name in archive.namelist() if name.startswith("xl/tables/table") and name.endswith(".xml")]
             self.assertGreaterEqual(len(table_files), 1)
