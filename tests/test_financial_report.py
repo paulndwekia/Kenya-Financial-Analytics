@@ -97,6 +97,15 @@ class FinancialReportTests(unittest.TestCase):
             self.assertEqual(sheets[0].attrib.get("name"), "Start Here")
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             self.assertIn("LIVE MARKET FEEDS REQUIRE AN INTERNET CONNECTION", shared_strings)
+            self.assertIn("Internet / API status", shared_strings)
+            self.assertIn("Ctrl+Alt+F9", shared_strings)
+            worksheet_xml = "\\n".join(
+                archive.read(name).decode("utf-8")
+                for name in archive.namelist()
+                if name.startswith("xl/worksheets/sheet") and name.endswith(".xml")
+            )
+            self.assertIn("WEBSERVICE", worksheet_xml)
+            self.assertIn("/api/status", worksheet_xml)
             self.assertIn("Microsoft Financial Sample Excel Workbook for Power BI", shared_strings)
             table_files = [name for name in archive.namelist() if name.startswith("xl/tables/table") and name.endswith(".xml")]
             self.assertGreaterEqual(len(table_files), 1)
