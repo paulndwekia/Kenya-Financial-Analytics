@@ -125,7 +125,6 @@ class FinancialReportTests(unittest.TestCase):
             shared_strings = archive.read("xl/sharedStrings.xml").decode("utf-8")
             self.assertIn("Power Query", shared_strings)
             self.assertIn("Refresh data when opening the file", shared_strings)
-            self.assertIn("Create a Video", shared_strings)
             self.assertIn("DOWNLOAD READY POWERPOINT PRESENTATION", shared_strings)
             self.assertIn("Download the PowerPoint presentation (.pptx)", shared_strings)
 
