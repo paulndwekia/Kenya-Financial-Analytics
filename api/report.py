@@ -1409,14 +1409,14 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     backtest.merge_range("A2:J2", "20/60-observation moving-average strategy; signals are lagged one observation. Ten-basis-point cost is charged on each position change. Historical simulation only.", note)
     backtest.merge_range("A4:J4", "SUMMARY BY CURRENCY PAIR", section)
     backtest.write_row("A5", ["Pair", "Observations", "Buy & hold", "Strategy net return", "Strategy max drawdown", "Entries / exits", "Average exposure", "Short window", "Long window", "Interpretation"], header)
-    backtest_rows = []
+    summary_rows = []
+    detail_rows = []
     for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
         series = sorted(
             [r for r in fx if r["instrument"] == pair],
             key=lambda r: as_date(r["observation_date"]),
         )
         levels = [float(r["rate"]) for r in series]
-        data_points = []
         strategy_index = 1.0
         buy_hold_index = 1.0
         last_position = 0
@@ -1425,12 +1425,12 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
         active_days = 0
         for i, record in enumerate(series):
             daily_return = levels[i] / levels[i - 1] - 1 if i > 0 and levels[i - 1] else 0.0
-            short_avg = sum(levels[max(0, i - 19):i + 1]) / min(i + 1, 20) if i >= 0 else None
-            long_avg = sum(levels[max(0, i - 59):i + 1]) / min(i + 1, 60) if i >= 0 else None
+            short_avg = sum(levels[max(0, i - 19):i + 1]) / min(i + 1, 20)
+            long_avg = sum(levels[max(0, i - 59):i + 1]) / min(i + 1, 60)
             position = 1 if i >= 60 and (
                 sum(levels[i - 60:i - 40]) / 20 > sum(levels[i - 60:i]) / 60
             ) else 0
-            # Use yesterday's signal for today's return to avoid look-ahead.
+            # The previous close's signal earns today's return, preventing look-ahead.
             prior_position = last_position if i > 0 else 0
             switched = 1 if position != last_position and i >= 60 else 0
             if switched:
@@ -1441,51 +1441,48 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
             if prior_position:
                 active_days += 1
             strategy_levels.append(strategy_index)
-            data_points.append([
+            detail_rows.append([
                 datetime.combine(as_date(record["observation_date"]), time.min),
-                pair, levels[i], daily_return, short_avg if i >= 19 else None,
-                long_avg if i >= 59 else None, prior_position, net_return,
-                buy_hold_index, strategy_index,
+                pair, levels[i], daily_return,
+                short_avg if i >= 19 else None,
+                long_avg if i >= 59 else None,
+                prior_position, net_return, buy_hold_index, strategy_index,
             ])
             last_position = position
-        strategy_return = strategy_index - 1 if series else None
-        market_return = buy_hold_index - 1 if series else None
-        drawdown = max_drawdown(strategy_levels)
-        exposure = active_days / max(1, len(series))
-        backtest_rows.append([
-            pair, len(series), market_return, strategy_return, drawdown, entries,
-            exposure, 20, 60,
+        summary_rows.append([
+            pair, len(series), buy_hold_index - 1 if series else None,
+            strategy_index - 1 if series else None, max_drawdown(strategy_levels),
+            entries, active_days / max(1, len(series)), 20, 60,
             "Lagged historical simulation; no forecast or trade instruction.",
         ])
-        backtest_rows.extend(data_points)
-    for idx, row in enumerate(backtest_rows, start=5):
-        if len(row) == 10:
-            backtest.write_datetime(idx, 0, row[0], workbook.add_format({"num_format": "dd-mmm-yyyy"}))
-            for col, val in enumerate(row[1:], start=1):
-                if val is None:
-                    backtest.write_blank(idx, col, None, body)
-                elif isinstance(val, (int, float)):
-                    backtest.write_number(idx, col, val, calc_num)
-                else:
-                    backtest.write(idx, col, val, body)
-        else:
-            pair, n, buy, strat, dd, trades, exposure, short, long, interp = row
-            backtest.write(idx, 0, pair, body)
-            backtest.write_number(idx, 1, n, body)
-            backtest.write_number(idx, 2, buy if buy is not None else 0, calc_pct)
-            backtest.write_number(idx, 3, strat if strat is not None else 0, calc_pct)
-            backtest.write_number(idx, 4, dd, calc_pct)
-            backtest.write_number(idx, 5, trades, body)
-            backtest.write_number(idx, 6, exposure, calc_pct)
-            backtest.write_number(idx, 7, short, body)
-            backtest.write_number(idx, 8, long, body)
-            backtest.write(idx, 9, interp, body)
+    for row_idx, row in enumerate(summary_rows, start=5):
+        backtest.write(row_idx, 0, row[0], body)
+        backtest.write_number(row_idx, 1, row[1], body)
+        for col in (2, 3, 4, 6):
+            backtest.write_number(row_idx, col, row[col] if row[col] is not None else 0, calc_pct)
+        backtest.write_number(row_idx, 5, row[5], body)
+        backtest.write_number(row_idx, 7, row[7], body)
+        backtest.write_number(row_idx, 8, row[8], body)
+        backtest.write(row_idx, 9, row[9], body)
     backtest.merge_range(
         "A10:J11",
-        "Detail rows follow the pair summary and include the market quote, daily quote change, 20/60 observation averages, lagged position, strategy return after transaction costs, buy-and-hold index and strategy index. Pairs with fewer than 60 observations do not generate strategy positions.",
+        "Detail rows include the market quote, daily quote change, 20/60 observation averages, lagged position, strategy return after transaction costs, buy-and-hold quote index and strategy index. A pair needs more than 60 observations before the model can take a position.",
         note,
     )
-    backtest.write_url("A13", "https://kenya-financial-analytics.vercel.app", link, string="Open the web Backtesting workspace for editable parameters and charts")
+    detail_header = ["Observation Date", "Currency Pair", "Market Quote", "Daily Quote Change", "SMA 20", "SMA 60", "Lagged Position", "Strategy Net Return", "Buy & Hold Quote Index", "Strategy Index"]
+    backtest.write_row(12, 0, detail_header, header)
+    for row_idx, row in enumerate(detail_rows, start=13):
+        backtest.write_datetime(row_idx, 0, row[0], workbook.add_format({"num_format": "dd-mmm-yyyy"}))
+        for col, val in enumerate(row[1:], start=1):
+            if val is None:
+                backtest.write_blank(row_idx, col, None, body)
+            elif isinstance(val, (int, float)):
+                fmt_obj = calc_pct if col in (3, 6, 7) else calc_num
+                backtest.write_number(row_idx, col, val, fmt_obj)
+            else:
+                backtest.write(row_idx, col, val, body)
+    if detail_rows:
+        backtest.autofilter(12, 0, 12 + len(detail_rows), 9)
     backtest.freeze_panes(5, 0)
 
 
