@@ -54,6 +54,13 @@ export default function Home(){
     return()=>window.removeEventListener("popstate",syncFromAddress);
   },[]);
 
+  useEffect(()=>{
+    const selected=MODULES.find(item=>item.name===active);
+    if(selected&&!QUICK_ACCESS.includes(selected.name)){
+      setExpandedGroups(current=>current[selected.group]?current:{...current,[selected.group]:true});
+    }
+  },[active]);
+
   const choose=(name:string)=>{
     setActive(name);
     setMenu(false);
