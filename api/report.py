@@ -1582,6 +1582,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     bond.set_column("M:M", 20)
     bond.merge_range("A1:M1", "GOVERNMENT BOND VALUATION & RISK", title)
     bond.merge_range("A2:M2", "Editable conventional fixed-coupon bond model using periodic compounding. Cash-flow schedule, price, duration and convexity update in Excel.", note)
+    bond_input_integer = workbook.add_format({"font_size": 10, "font_color": "#0000FF", "bg_color": "#FFF2CC", "num_format": "0"})
     for cell, label_text, val in [
         ("A4", "Face value (KES)", 1000),
         ("A5", "Annual coupon rate", 0.10),
@@ -1591,7 +1592,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     ]:
         bond.write(cell, label_text, label)
         target = "B" + cell[1:]
-        bond.write_number(target, val, input_money if cell == "A4" else input_pct if cell in ("A5", "A6") else body)
+        bond.write_number(target, val, input_money if cell == "A4" else input_pct if cell in ("A5", "A6") else bond_input_integer)
     bond.write("A10", "Model price on coupon date (KES)", label)
     bond.write_formula("B10", "=SUM(G15:G374)", calc_money, 0)
     bond.write("A11", "Macaulay duration (years)", label)
@@ -1620,7 +1621,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         bond.write_formula(idx, 6, f"=E{er}*F{er}", calc_money, 0)
         bond.write_formula(idx, 7, f"=IFERROR(G{er}/$B$10,0)", calc_pct, 0)
         bond.write_formula(idx, 8, f"=B{er}*H{er}", calc_num, 0)
-        bond.write_formula(idx, 9, f"=IFERROR(G{er}*A{er}*(A{er}+1)/($B$8^2*(1+$B$6/$B$8)^(A{er}+2))/$B$10,0)", calc_num, 0)
+        bond.write_formula(idx, 9, f"=IFERROR(E{er}*A{er}*(A{er}+1)/($B$8^2*(1+$B$6/$B$8)^(A{er}+2))/$B$10,0)", calc_num, 0)
     bond.write_row("L14", ["Scenario YTM", "Model price (KES)"], header)
     for row_idx, delta in enumerate((-0.02, -0.015, -0.01, -0.005, 0, 0.005, 0.01, 0.015, 0.02), start=14):
         er = row_idx + 1
@@ -1634,7 +1635,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     bond_chart.set_legend({"none": True})
     bond_chart.set_size({"width": 540, "height": 310})
     bond.insert_chart("L26", bond_chart)
-    bond.data_validation("B7", {"validate": "decimal", "criteria": "between", "minimum": 0.25, "maximum": 30})
+    bond.data_validation("B4", {"validate": "decimal", "criteria": ">", "value": 0})
+    bond.data_validation("B5", {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": 1.5})
+    bond.data_validation("B6", {"validate": "decimal", "criteria": "between", "minimum": -0.99, "maximum": 1})
+    bond.data_validation("B7", {"validate": "integer", "criteria": "between", "minimum": 1, "maximum": 30})
     bond.data_validation("B8", {"validate": "list", "source": [1, 2, 4, 12]})
     bond.freeze_panes(14, 0)
 
