@@ -1045,6 +1045,46 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     )
     start.write_url("B30", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
     start.write_url("B31", "https://kenya-financial-analytics.vercel.app", link, string="Open the Kenya Financial Analytics application")
+    start.merge_range(
+        "B11:G11",
+        "Latest stored FX quotes and Treasury yields are charted below. Refresh the connected query to replace this opening snapshot with the latest available CBK observations.",
+        note,
+    )
+    opening_fx = workbook.add_chart({"type": "line"})
+    for pair_idx, pair in enumerate(("USD/KES", "GBP/KES", "EUR/KES")):
+        if any(r["instrument"] == pair for r in fx):
+            opening_fx.add_series({
+                "name": pair,
+                "categories": ["Chart Data", 1, 0, len(all_fx_dates), 0],
+                "values": ["Chart Data", 1, pair_idx + 1, len(all_fx_dates), pair_idx + 1],
+                "line": {"color": [teal, blue, gold][pair_idx], "width": 2.1},
+                "marker": {"type": "none"},
+            })
+    opening_fx.set_title({"name": "CBK foreign-exchange observations"})
+    opening_fx.set_x_axis({"name": "Observation date", "date_axis": True, "num_format": "mmm-yy"})
+    opening_fx.set_y_axis({"name": "KES per foreign-currency unit", "num_format": "#,##0.00"})
+    opening_fx.set_legend({"position": "bottom"})
+    opening_fx.set_size({"width": 850, "height": 300})
+    if all_fx_dates:
+        start.insert_chart("B34", opening_fx)
+
+    opening_bill = workbook.add_chart({"type": "line"})
+    for tenor_idx, tenor in enumerate((91, 182, 364)):
+        if any(int(r["tenor_days"]) == tenor for r in bills):
+            opening_bill.add_series({
+                "name": f"{tenor}-day",
+                "categories": ["Chart Data", 1, 5, len(all_bill_dates), 5],
+                "values": ["Chart Data", 1, tenor_idx + 6, len(all_bill_dates), tenor_idx + 6],
+                "line": {"color": [teal, blue, gold][tenor_idx], "width": 2.1},
+                "marker": {"type": "circle", "size": 3},
+            })
+    opening_bill.set_title({"name": "CBK Treasury-bill auction yields"})
+    opening_bill.set_x_axis({"name": "Auction date", "date_axis": True, "num_format": "mmm-yy"})
+    opening_bill.set_y_axis({"name": "Accepted yield", "num_format": "0.00%"})
+    opening_bill.set_legend({"position": "bottom"})
+    opening_bill.set_size({"width": 850, "height": 300})
+    if all_bill_dates:
+        start.insert_chart("B51", opening_bill)
 
     # Normalized fact table for Excel Tables, Power BI and future data models.
     data_sheet = workbook.add_worksheet("Power BI Data")
