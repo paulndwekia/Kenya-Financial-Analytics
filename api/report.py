@@ -1193,7 +1193,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
                 f'(MarketObservations[Instrument]="{pair}"))'
             )
             nth = f"AGGREGATE(15,6,{match_row},ROWS(${date_letter}$2:{date_letter}{excel_row}))"
-            cached_date = datetime.combine(as_date(pair_rows[offset]["observation_date"]), time.min) if offset < len(pair_rows) else ""
+            cached_date = (datetime.combine(as_date(pair_rows[offset]["observation_date"]), time.min) - datetime(1899, 12, 30)).days if offset < len(pair_rows) else ""
             cached_value = float(pair_rows[offset]["rate"]) if offset < len(pair_rows) else ""
             live_chart_data.write_formula(
                 row_idx, date_col,
@@ -1227,7 +1227,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
                 f'(MarketObservations[Tenor (Days)]={tenor}))'
             )
             nth = f"AGGREGATE(15,6,{match_row},ROWS(${date_letter}$2:{date_letter}{excel_row}))"
-            cached_date = datetime.combine(as_date(tenor_rows[offset]["auction_date"]), time.min) if offset < len(tenor_rows) else ""
+            cached_date = (datetime.combine(as_date(tenor_rows[offset]["auction_date"]), time.min) - datetime(1899, 12, 30)).days if offset < len(tenor_rows) else ""
             cached_value = float(tenor_rows[offset]["accepted_rate"]) if offset < len(tenor_rows) else ""
             live_chart_data.write_formula(
                 row_idx, date_col,
