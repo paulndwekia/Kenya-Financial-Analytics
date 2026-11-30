@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu, Moon, RefreshCw, Search, Sun, X } from "lucide-react";
 import { MODULES, ModuleWorkspace, type MarketPayload } from "./components/workspaces";
 
-const GROUPS=["Overview","Markets","Fixed income","Quantitative tools","Risk","Portfolio","Research"];
+const GROUPS=["Markets","Fixed income","Quantitative tools","Risk","Portfolio","Research"];
+const QUICK_ACCESS=["Dashboard","Financial Reports","Kenyan Market","Yield Curve","Portfolio Intelligence"];
 
 export default function Home(){
   const [active,setActive]=useState("Dashboard");
@@ -15,6 +16,8 @@ export default function Home(){
   const [dark,setDark]=useState(false);
   const [menu,setMenu]=useState(false);
   const [cookie,setCookie]=useState(false);
+  const [navSearch,setNavSearch]=useState("");
+  const [expandedGroups,setExpandedGroups]=useState<Record<string,boolean>>({});
 
   const refreshData=useCallback(async()=>{
     setLoading(true);
@@ -74,17 +77,52 @@ export default function Home(){
         <div><strong>KENYA FINANCIAL</strong><small>ANALYTICS · RESEARCH TERMINAL</small></div>
         <button className="mobile-menu close-menu" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={17}/></button>
       </div>
-      {GROUPS.map(group=><section className="nav-group" key={group}>
-        <div className="nav-label">{group.toUpperCase()}</div>
+      <section className="nav-group quick-access">
+        <div className="nav-label">START HERE</div>
         <div className="nav-list">
-          {MODULES.filter(item=>item.group===group).map(item=>{
+          {QUICK_ACCESS.map(name=>{
+            const item=MODULES.find(module=>module.name===name)!;
             const Icon=item.icon;
             return <button key={item.name} onClick={()=>choose(item.name)} className={active===item.name?"nav-item active":"nav-item"} aria-current={active===item.name?"page":undefined}>
               <Icon size={15} strokeWidth={1.8}/><span>{item.name}</span>
             </button>;
           })}
         </div>
-      </section>)}
+      </section>
+      <label className="nav-search">
+        <Search size={14}/>
+        <input value={navSearch} onChange={event=>setNavSearch(event.target.value)} placeholder="Find a tool or report" aria-label="Find a tool or report"/>
+        {navSearch&&<button type="button" onClick={()=>setNavSearch("")} aria-label="Clear search"><X size={13}/></button>}
+      </label>
+      <div className="nav-label all-tools-label">{navSearch.trim()?"SEARCH RESULTS":"ALL TOOLS"}</div>
+      {navSearch.trim()
+        ? <div className="nav-list">
+            {MODULES.filter(item=>item.name.toLowerCase().includes(navSearch.trim().toLowerCase())||item.desc.toLowerCase().includes(navSearch.trim().toLowerCase())).map(item=>{
+              const Icon=item.icon;
+              return <button key={item.name} onClick={()=>{choose(item.name);setNavSearch("");}} className={active===item.name?"nav-item active":"nav-item"} aria-current={active===item.name?"page":undefined}>
+                <Icon size={15} strokeWidth={1.8}/><span>{item.name}</span>
+              </button>;
+            })}
+            {!MODULES.some(item=>item.name.toLowerCase().includes(navSearch.trim().toLowerCase())||item.desc.toLowerCase().includes(navSearch.trim().toLowerCase()))&&<p className="nav-empty">No matching tools. Try “market”, “bond” or “report”.</p>}
+          </div>
+        : GROUPS.map(group=>{
+            const items=MODULES.filter(item=>item.group===group&&!QUICK_ACCESS.includes(item.name));
+            if(!items.length)return null;
+            const expanded=Boolean(expandedGroups[group]);
+            return <section className="nav-group" key={group}>
+              <button className="nav-group-toggle" onClick={()=>setExpandedGroups(current=>({...current,[group]:!current[group]}))} aria-expanded={expanded}>
+                <span>{group}</span>{expanded?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
+              </button>
+              {expanded&&<div className="nav-list">
+                {items.map(item=>{
+                  const Icon=item.icon;
+                  return <button key={item.name} onClick={()=>choose(item.name)} className={active===item.name?"nav-item active":"nav-item"} aria-current={active===item.name?"page":undefined}>
+                    <Icon size={15} strokeWidth={1.8}/><span>{item.name}</span>
+                  </button>;
+                })}
+              </div>}
+            </section>;
+          })}
       <div className="side-foot">
         <div className="source-line"><span className="status-dot"/>{data?.health?.database_connected?"Database connected":"Database status unverified"}</div>
         <div>Market observations attributed to the Central Bank of Kenya.</div>
