@@ -1636,6 +1636,14 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     guide.merge_range(code_end + 1, 1, code_end + 3, 2, "Power BI Desktop: Get Data → Web and connect to the same API URL, then normalize the FX and Treasury-bill arrays into a single fact table. For scheduled Power BI Service refresh, publish the model and configure the web source according to your tenant policy.", note)
     guide.write_url(code_end + 5, 1, "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live market API")
     guide.write_url(code_end + 6, 1, "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-datasets", link, string="Microsoft Power BI sample workbook library")
+    guide.merge_range(code_end + 8, 1, code_end + 8, 2, "POWERPOINT PRESENTATION HANDOFF", section)
+    guide.merge_range(
+        code_end + 9, 1, code_end + 11, 2,
+        "The market, portfolio, bond, options and stress visuals are native Excel charts. In PowerPoint, copy a chart and use Home → Paste → Paste Special → Paste Link to keep a link to this workbook; keep the workbook in the same shared location so the link can refresh. For a customer-ready video, create a separate PowerPoint presentation with slide timings, transitions and narration, then use File → Export → Create a Video (MP4). A workbook itself is not a video.",
+        note,
+    )
+    guide.write_url(code_end + 13, 1, "https://support.microsoft.com/en-us/powerpoint/import-content-from-other-applications-into-powerpoint", link, string="Microsoft: link Excel objects in PowerPoint")
+    guide.write_url(code_end + 14, 1, "https://support.microsoft.com/en-us/powerpoint/training/save-a-presentation-as-a-video-in-powerpoint", link, string="Microsoft: export PowerPoint to MP4 video")
 
     # Public references used for the information architecture and data workflow.
     refs = workbook.add_worksheet("Design References")
@@ -1652,6 +1660,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ["Microsoft: Create a report from an Excel workbook in Power BI", "Data preparation and transformation before report visuals and slicers.", "Dedicated normalized data table, then summary and portfolio visuals on separate sheets.", "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-excel-stunning-report"],
         ["Microsoft Excel: Refresh an external data connection", "Refresh All, refresh-on-open and refresh-interval connection properties.", "Opening notice and one-time refresh workflow are documented for customers.", "https://support.microsoft.com/en-us/excel/refresh-an-external-data-connection-in-excel"],
         ["Microsoft Excel dashboard guidance", "Tables, Power Query, charts, PivotTables, slicers and timelines.", "The workbook has a data layer, calculated model layer and separate visual layer.", "https://excel.cloud.microsoft/create/en/dashboards/"],
+        ["Microsoft PowerPoint: link Excel content", "Paste linked Excel content into a PowerPoint slide so the source workbook can update the slide object.", "The workbook is designed with native charts that can be linked into a customer presentation.", "https://support.microsoft.com/en-us/powerpoint/import-content-from-other-applications-into-powerpoint"],
+        ["Microsoft PowerPoint: export a presentation as video", "Create an MP4 with slide timings, narration, animations and transitions.", "A separate PowerPoint story can turn selected workbook visuals into a narrated customer-facing video.", "https://support.microsoft.com/en-us/powerpoint/training/save-a-presentation-as-a-video-in-powerpoint"],
     ]
     for row, item in enumerate(refs_data, start=4):
         refs.write(row, 0, item[0], body)
