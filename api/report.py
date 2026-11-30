@@ -2014,14 +2014,16 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     guide.merge_range(code_end + 1, 1, code_end + 3, 2, "Power BI Desktop: Get Data → Web and connect to the same API URL, then normalize the FX and Treasury-bill arrays into a single fact table. For scheduled Power BI Service refresh, publish the model and configure the web source according to your tenant policy.", note)
     guide.write_url(code_end + 5, 1, "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live market API")
     guide.write_url(code_end + 6, 1, "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-datasets", link, string="Microsoft Power BI sample workbook library")
-    guide.merge_range(code_end + 8, 1, code_end + 8, 2, "POWERPOINT PRESENTATION HANDOFF", section)
+    guide.merge_range(code_end + 8, 1, code_end + 8, 2, "DOWNLOAD READY POWERPOINT PRESENTATION", section)
     guide.merge_range(
         code_end + 9, 1, code_end + 11, 2,
-        "The market, portfolio, bond, options and stress visuals are native Excel charts. In PowerPoint, copy a chart and use Home → Paste → Paste Special → Paste Link to keep a link to this workbook; keep the workbook in the same shared location so the link can refresh. For a customer-ready video, create a separate PowerPoint presentation with slide timings, transitions and narration, then use File → Export → Create a Video (MP4). A workbook itself is not a video.",
+        "A customer-ready PowerPoint deck is generated directly from the latest stored CBK market observations. Open the Kenya Financial Analytics application, choose Financial Reports and select Download PowerPoint. The deck includes an executive snapshot, FX trends and performance, Treasury-bill yields, source notes and methodology.",
         note,
     )
-    guide.write_url(code_end + 13, 1, "https://support.microsoft.com/en-us/powerpoint/import-content-from-other-applications-into-powerpoint", link, string="Microsoft: link Excel objects in PowerPoint")
-    guide.write_url(code_end + 14, 1, "https://support.microsoft.com/en-us/powerpoint/training/save-a-presentation-as-a-video-in-powerpoint", link, string="Microsoft: export PowerPoint to MP4 video")
+    guide.write_url(
+        code_end + 13, 1, "https://kenya-financial-analytics.vercel.app/api/presentation",
+        link, string="Download the PowerPoint presentation (.pptx)"
+    )
 
     # Public references used for the information architecture and data workflow.
     refs = workbook.add_worksheet("Design References")
