@@ -1020,6 +1020,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ("Risk & Stress", "Portfolio bond-duration and Treasury-bill reinvestment sensitivities to yield shocks."),
         ("FX Backtesting", "Lagged 20/60-observation moving-average research with transaction costs and drawdown."),
         ("Portfolio Model", "Editable KES positions and user assumptions; Treasury yields link to the market table."),
+        ("Portfolio Correlations", "Editable, symmetric asset-correlation assumptions used in portfolio risk."),
         ("FX Basket Model", "Adjust currency weights and reference capital for a historical FX quote scenario."),
         ("Power BI Data", "A tidy, typed fact table with date, instrument, value, units and source attribution."),
         ("Power BI Guide", "One-time Excel Power Query refresh and Power BI connection instructions."),
@@ -1252,7 +1253,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     model.merge_range("A1:H1", "FIXED-INCOME PORTFOLIO MODEL", title)
     model.merge_range("A2:H2", "Enter KES market values and your own assumptions. Treasury-bill expected yields link to the latest connected CBK auction observations.", note)
     model.merge_range("A4:H4", "Yellow cells with blue text are editable assumptions. Rates are annual decimal figures.", note)
-    headers = ["Asset / Position", "Market Value (KES)", "Expected Annual Return", "Volatility Assumption", "Expected Annual P&L (KES)", "Portfolio Weight", "Weighted Risk Contribution", "Return / Assumption Basis"]
+    headers = ["Asset / Position", "Market Value (KES)", "Expected Annual Return", "Volatility Assumption", "Expected Annual P&L (KES)", "Portfolio Weight", "Weighted Volatility Exposure", "Return / Assumption Basis"]
     model.write_row(4, 0, headers, header)
     assets = [
         ("91-day Treasury Bill", 91, "Latest CBK accepted yield"),
@@ -1289,14 +1290,66 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     model.write_blank(total_row, 3, None, total_money)
     model.write_formula(total_row, 4, f"=SUM(E{first + 1}:E{last + 1})", total_money, 0)
     model.write_formula(total_row, 5, f"=SUM(F{first + 1}:F{last + 1})", total_pct, 0)
-    model.write_formula(total_row, 6, f"=SQRT(SUMSQ(G{first + 1}:G{last + 1}))", total_pct, 0)
-    model.write(total_row, 7, "Assumes zero correlations; replace volatility inputs with reviewed estimates.", note)
+    correlation_variance_terms = " + ".join(["'Portfolio Correlations'!C5*G6*G7", "'Portfolio Correlations'!D5*G6*G8", "'Portfolio Correlations'!E5*G6*G9", "'Portfolio Correlations'!F5*G6*G10", "'Portfolio Correlations'!G5*G6*G11", "'Portfolio Correlations'!D6*G7*G8", "'Portfolio Correlations'!E6*G7*G9", "'Portfolio Correlations'!F6*G7*G10", "'Portfolio Correlations'!G6*G7*G11", "'Portfolio Correlations'!E7*G8*G9", "'Portfolio Correlations'!F7*G8*G10", "'Portfolio Correlations'!G7*G8*G11", "'Portfolio Correlations'!F8*G9*G10", "'Portfolio Correlations'!G8*G9*G11", "'Portfolio Correlations'!G9*G10*G11"])
+    model.write_formula(total_row, 6, f"=SQRT(MAX(0,SUMSQ(G{first + 1}:G{last + 1})+2*({correlation_variance_terms})))", total_pct, 0)
+    model.write(total_row, 7, "Portfolio volatility uses the editable correlation matrix and user-entered volatility assumptions.", note)
     model.set_row(1, 32)
     model.set_row(3, 32)
     model.set_row(4, 34)
     model.set_row(total_row, 26)
     model.autofilter(4, 0, last, 7)
     model.conditional_format(first, 5, last, 5, {"type": "data_bar", "bar_color": teal, "bar_solid": True})
+
+    # Editable symmetric correlation matrix for portfolio volatility.
+    correlations = workbook.add_worksheet("Portfolio Correlations")
+    correlations.hide_gridlines(2)
+    correlations.set_tab_color(gold)
+    correlations.set_column("A:A", 31)
+    correlations.set_column("B:G", 21)
+    correlations.merge_range("A1:G1", "PORTFOLIO CORRELATION MATRIX", title)
+    correlations.merge_range(
+        "A2:G2",
+        "Edit the yellow upper-triangle cells from -1.00 to +1.00. The lower triangle mirrors them automatically. The diagonal is fixed at 1.00. Correlation choices must form a valid positive-semidefinite matrix.",
+        note,
+    )
+    correlations.write("A4", "Asset / Correlation", header)
+    for j, (name, _, _) in enumerate(assets):
+        correlations.write(3, j + 1, name, header)
+    correlation_fmt = workbook.add_format({
+        "font_size": 10, "font_color": "#0000FF", "bg_color": "#FFF2CC",
+        "num_format": "0.00;[Red](0.00);-",
+        "bottom": 1, "bottom_color": "#D9C27A",
+    })
+    mirror_fmt = workbook.add_format({
+        "font_size": 10, "font_color": ink, "bg_color": pale,
+        "num_format": "0.00;[Red](0.00);-",
+    })
+    diagonal_fmt = workbook.add_format({
+        "bold": True, "font_size": 10, "font_color": navy,
+        "bg_color": pale_teal, "num_format": "0.00",
+    })
+    for i, (name, _, _) in enumerate(assets):
+        row_idx = 4 + i
+        correlations.write(row_idx, 0, name, label)
+        for j in range(len(assets)):
+            col_idx = j + 1
+            if i == j:
+                correlations.write_number(row_idx, col_idx, 1.0, diagonal_fmt)
+            elif i < j:
+                correlations.write_number(row_idx, col_idx, 0.0, correlation_fmt)
+                correlations.data_validation(
+                    row_idx, col_idx,
+                    {"validate": "decimal", "criteria": "between", "minimum": -1, "maximum": 1},
+                )
+            else:
+                upper_col = chr(ord("B") + i)
+                upper_row = 5 + j
+                correlations.write_formula(row_idx, col_idx, f"={upper_col}{upper_row}", mirror_fmt, 0)
+    correlations.freeze_panes(4, 1)
+    correlations.conditional_format(
+        4, 1, 9, 6,
+        {"type": "3_color_scale", "min_color": "#F1D5D5", "mid_color": "#FFFFFF", "max_color": "#B7DDD0"},
+    )
 
     # Dashboard charts and linked metrics.
     dash = workbook.add_worksheet("Portfolio Dashboard")
@@ -1329,7 +1382,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         dash.write(row_num - 2, col_num, label_text, label)
         dash.merge_range(row_num - 1, col_num, row_num, min(col_num + 1, 7), "", fmt)
         dash.write_formula(row_num - 1, col_num, formula, fmt, cached)
-    dash.merge_range("A10:H11", "Expected P&L equals position value multiplied by its expected annual return. Volatility and one-day VaR use an independent-position approximation with zero correlations; they are not a covariance-based risk model or forecast.", note)
+    dash.merge_range("A10:H11", "Expected P&L equals position value multiplied by its expected annual return. Portfolio volatility and one-day VaR use the editable Portfolio Correlations matrix and annual volatility assumptions. Ensure the correlation matrix is valid and review all inputs; risk statistics remain model estimates, not forecasts.", note)
     allocation = workbook.add_chart({"type": "doughnut"})
     allocation.add_series({
         "name": "Portfolio weight",
