@@ -949,7 +949,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     from datetime import datetime, time
 
     navy, teal, blue, gold = "#102A43", "#087F8C", "#356BB3", "#D5A43B"
-    ink, muted, pale, pale_blue, white = "#243B53", "#627D98", "#F3F6F9", "#EAF1F8", "#FFFFFF"
+    ink, muted, pale, pale_blue, pale_teal, white = "#243B53", "#627D98", "#F3F6F9", "#EAF1F8", "#E7F3F3", "#FFFFFF"
     green = "#16835D"
     title = workbook.add_format({"bold": True, "font_name": "Aptos Display", "font_size": 22, "font_color": white, "bg_color": navy, "valign": "vcenter"})
     subtitle = workbook.add_format({"font_size": 10, "font_color": "#D7E3ED", "bg_color": navy, "valign": "vcenter", "text_wrap": True})
