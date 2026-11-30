@@ -61,6 +61,7 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("Power BI Data", workbook_xml)
             self.assertIn("Portfolio Model", workbook_xml)
             self.assertIn("Portfolio Dashboard", workbook_xml)
+            self.assertIn("Portfolio Correlations", workbook_xml)
             self.assertIn("Bond Model", workbook_xml)
             self.assertIn("Options &amp; Greeks", workbook_xml)
             self.assertIn("Risk &amp; Stress", workbook_xml)
