@@ -4,7 +4,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 
-from api.report import build_workbook
+from api.report import build_live_workbook, build_workbook
 
 
 class FinancialReportTests(unittest.TestCase):
@@ -87,6 +87,38 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("356BB3", styles_xml)
             self.assertIn("D5A43B", styles_xml)
             self.assertIn("numFmt", styles_xml)
+
+    def test_live_workbook_has_macro_query_table_and_refresh_button(self):
+        from pyopenvba import ExcelFile, PowerQueryWorkbook
+
+        output = build_live_workbook(self.fx, self.bills, self.refresh)
+        self.assertTrue(output.startswith(b"PK"))
+        with zipfile.ZipFile(io.BytesIO(output)) as archive:
+            self.assertIsNone(archive.testzip())
+            names = archive.namelist()
+            self.assertIn("xl/vbaProject.bin", names)
+            self.assertIn("xl/connections.xml", names)
+            self.assertIn("xl/drawings/vmlDrawing1.vml", names)
+            button_xml = archive.read("xl/drawings/vmlDrawing1.vml").decode("utf-8")
+            self.assertIn("REFRESH LIVE MARKET DATA", button_xml)
+            self.assertIn("RefreshLiveMarketData", button_xml)
+            self.assertIn("macroEnabled.main+xml", archive.read("[Content_Types].xml").decode("utf-8"))
+
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "market-report.xlsm"
+            path.write_bytes(output)
+            with ExcelFile(path) as excel_file:
+                self.assertIn("KFARefresh", excel_file.module_names())
+                self.assertIn("Public Sub RefreshLiveMarketData()", excel_file.get_module("KFARefresh"))
+            with PowerQueryWorkbook(path) as query_book:
+                query = query_book.query("KFA_MarketObservations")
+                self.assertEqual(query.target_name, "MarketObservations")
+                self.assertFalse(query.refresh.on_open)
+                self.assertFalse(query.refresh.background)
+                self.assertTrue(query.refresh.in_refresh_all)
 
     def test_workbook_opens_on_live_feed_notice_and_contains_powerbi_table(self):
         output = build_workbook(self.fx, self.bills, self.refresh)

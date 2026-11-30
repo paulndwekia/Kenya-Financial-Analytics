@@ -2,12 +2,14 @@ import io
 import json
 import math
 import os
+import tempfile
 from datetime import date, datetime, time, timezone
 from http.server import BaseHTTPRequestHandler
 
 import psycopg
 import xlsxwriter
 from psycopg.rows import dict_row
+from workbook_assets import POWER_QUERY_M, VBA_PROJECT
 
 
 NAVY = "#102A43"
@@ -127,9 +129,11 @@ def load_report_data():
     return fx, bills, refreshes
 
 
-def build_workbook(fx, bills, refresh):
+def build_workbook(fx, bills, refresh, macro_enabled=False):
     output = io.BytesIO()
     workbook = xlsxwriter.Workbook(output, {"in_memory": True})
+    if macro_enabled:
+        workbook.add_vba_project(io.BytesIO(VBA_PROJECT), is_stream=True)
     workbook.set_properties({
         "title": "Kenya Financial Analytics — Market Research Report",
         "subject": "Central Bank of Kenya foreign exchange and Treasury bill observations",
@@ -937,14 +941,50 @@ def build_workbook(fx, bills, refresh):
     summary.set_margins(0.25, 0.25, 0.45, 0.45)
     summary.set_header("&CKenya Financial Analytics")
     summary.set_footer("&LConfidential research output&CPage &P of &N&RSource: Central Bank of Kenya")
-    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start_page)
+    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start_page, macro_enabled)
     start_page.activate()
     start_page.set_first_sheet()
     workbook.close()
     return output.getvalue()
 
 
-def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start):
+def build_live_workbook(fx, bills, refresh):
+    """Build an .xlsm with the live query, safe refresh macro and button."""
+    from pyopenvba import PowerQueryWorkbook
+
+    payload = build_workbook(fx, bills, refresh, macro_enabled=True)
+    headers = [
+        "Observation Date", "Series Type", "Instrument", "Tenor (Days)", "Value", "Unit",
+        "Price per KES 100", "Amount Offered (KES)", "Amount Accepted (KES)", "Issue Number",
+        "Published Source", "Source URL", "Imported At",
+    ]
+    with tempfile.TemporaryDirectory() as directory:
+        workbook_path = os.path.join(directory, "Kenya_Financial_Analytics_Market_Report.xlsm")
+        with open(workbook_path, "wb") as workbook_file:
+            workbook_file.write(payload)
+        with PowerQueryWorkbook(workbook_path) as power_query_workbook:
+            query = power_query_workbook.add_query(
+                "KFA_MarketObservations",
+                POWER_QUERY_M,
+                description="Live read-only CBK market observations from the KFA public API.",
+            )
+            query.load_to_sheet(
+                headers,
+                sheet="Power BI Data",
+                cell="A4",
+                table_name="MarketObservations",
+            )
+            query.refresh.background = False
+            query.refresh.in_refresh_all = True
+            query.refresh.on_open = False
+            query.refresh.keep_data = True
+            query.refresh.enabled = True
+            power_query_workbook.save()
+        with open(workbook_path, "rb") as workbook_file:
+            return workbook_file.read()
+
+
+def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start, macro_enabled=False):
     """Add a guided start page, portfolio models and Power BI-ready data."""
     from datetime import datetime, time
 
@@ -993,13 +1033,19 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     start.merge_range(
         "B4:G4",
         "IMPORTANT — LIVE MARKET FEEDS REQUIRE AN INTERNET CONNECTION. "
-        "This workbook opens with the latest saved snapshot. For live refresh, "
-        "complete the one-time Power Query setup on the Power BI Guide sheet, "
-        "then use Data → Refresh All. In Excel Connection Properties, enable "
-        "Refresh data when opening the file. Without internet, the last saved "
-        "snapshot remains available.",
+        + ("This macro-enabled workbook opens with the latest saved analysis. Select the refresh button below to update the live market-data table and dependent dashboard calculations. The first refresh may ask you to allow Anonymous access to the public KFA API. Without internet, the saved analysis remains available."
+           if macro_enabled else "This workbook opens with the latest saved snapshot. To refresh market data, use the Power BI Guide to set up the Power Query connection, then select Data → Refresh All. Without internet, the saved snapshot remains available."),
         alert,
     )
+    if macro_enabled:
+        start.set_row(4, 38)
+        start.merge_range("D5:G5", "Ready — select the button to refresh live market data.", note)
+        start.insert_button(4, 1, {
+            "macro": "RefreshLiveMarketData",
+            "caption": "REFRESH LIVE MARKET DATA",
+            "width": 250,
+            "height": 32,
+        })
     start.merge_range("B6:G6", "CURRENT MARKET SNAPSHOT", section)
     snapshot = [
         ("Latest FX observation", latest_fx.strftime("%d %b %Y") if latest_fx else "No FX data"),
@@ -1093,7 +1139,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     )
     start.merge_range(
         "B50:G51",
-        "This download is a macro-free .xlsx file. The internet reminder is displayed on this first sheet instead of a VBA modal pop-up, so the customer does not need to enable macros just to open the workbook.",
+        ("This is a macro-enabled .xlsm workbook. The refresh macro only runs the workbook's Power Query refresh and recalculates its dependent reports; it does not access files, run shell commands, or transmit workbook contents. If macros are disabled, use Data → Refresh All after setting Anonymous access once in Power Query."
+         if macro_enabled else "This download is a macro-free .xlsx snapshot. Follow the Power BI Guide to configure a live Power Query connection in Excel, then use Data → Refresh All."),
         note,
     )
     start.write_url("B53", "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live KFA market-data endpoint")
@@ -1137,7 +1184,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     data_sheet.set_column("M:M", 24)
     data_sheet.merge_range("A1:M1", "POWER BI-READY MARKET OBSERVATIONS", title)
     data_sheet.merge_range("A2:M2", "One row per published FX observation or Treasury-bill auction/tenor; units and sources are explicit.", note)
-    data_sheet.merge_range("A3:M3", "Offline snapshot included. Follow Power BI Guide to connect this table to the internet feed for refresh.", note)
+    data_sheet.merge_range("A3:M3", "Live KFA market observations. Use Refresh Live Market Data on Start Here to update this table." if macro_enabled else "Offline snapshot included. Follow Power BI Guide to connect this table to the internet feed for refresh.", note)
     rows = []
     def excel_timestamp(v):
         if isinstance(v, datetime) and getattr(v, "tzinfo", None):
@@ -1163,21 +1210,22 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     rows.sort(key=lambda r: (r[0], r[1], r[2]))
     if not rows:
         rows = [[None] * 13]
-    data_sheet.add_table(
-        3, 0, 3 + len(rows), 12,
-        {
-            "name": "MarketObservations",
-            "style": "Table Style Medium 2",
-            "columns": [
-                {"header": "Observation Date"}, {"header": "Series Type"}, {"header": "Instrument"},
-                {"header": "Tenor (Days)"}, {"header": "Value"}, {"header": "Unit"},
-                {"header": "Price per KES 100"}, {"header": "Amount Offered (KES)"},
-                {"header": "Amount Accepted (KES)"}, {"header": "Issue Number"},
-                {"header": "Published Source"}, {"header": "Source URL"}, {"header": "Imported At"},
-            ],
-            "data": rows,
-        },
-    )
+    if not macro_enabled:
+        data_sheet.add_table(
+            3, 0, 3 + len(rows), 12,
+            {
+                "name": "MarketObservations",
+                "style": "Table Style Medium 2",
+                "columns": [
+                    {"header": "Observation Date"}, {"header": "Series Type"}, {"header": "Instrument"},
+                    {"header": "Tenor (Days)"}, {"header": "Value"}, {"header": "Unit"},
+                    {"header": "Price per KES 100"}, {"header": "Amount Offered (KES)"},
+                    {"header": "Amount Accepted (KES)"}, {"header": "Issue Number"},
+                    {"header": "Published Source"}, {"header": "Source URL"}, {"header": "Imported At"},
+                ],
+                "data": rows,
+            },
+        )
     data_sheet.set_column("A:A", 17, workbook.add_format({"num_format": "dd-mmm-yyyy"}))
     data_sheet.set_column("D:D", 14, workbook.add_format({"num_format": "0"}))
     data_sheet.set_column("E:E", 16, workbook.add_format({"num_format": '#,##0.0000;[Red](#,##0.0000);-'}))
@@ -1947,7 +1995,12 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     guide.merge_range("B1:C1", "LIVE MARKET CONNECTION & POWER BI GUIDE", title)
     guide.merge_range("B2:C2", "Public, read-only KFA market API. Official CBK observations retain source attribution.", note)
     guide.merge_range("B4:C4", "ONE-TIME EXCEL SETUP", section)
-    steps = [
+    steps = ([
+        ("1. Open this downloaded workbook", "Choose Enable Editing if Excel opens in Protected View. If Windows blocks the downloaded macro, close Excel, right-click the .xlsm file → Properties → check Unblock → Apply, then reopen it. Enable macros only for this KFA workbook if Excel asks."),
+        ("2. Set the public data permission once", "On first refresh, choose Anonymous for https://kenya-financial-analytics.vercel.app/api/powerbi if Power Query asks for credentials. The workbook stores no password or customer data."),
+        ("3. Refresh with one click", "Return to Start Here and select REFRESH LIVE MARKET DATA. The button refreshes the Power Query table, waits for the query to finish and recalculates the dependent live charts and model formulas."),
+        ("4. Navigate the workbook", "Start Here has links to the executive summary, FX analysis, Treasury analysis, history tables and portfolio tools. Use the worksheet tabs to return or move between reports."),
+    ] if macro_enabled else [
         ("1. Create a query", "In Excel 2016 on Windows, select Data → New Query → From Other Sources → Blank Query. Do NOT choose the older From Web command at the far-left of the Data ribbon; it opens the legacy Web Query wizard and may show an Internet Explorer script error. This query must read the web API, not the saved snapshot table."),
         ("2. Open Advanced Editor", "In Power Query Editor, select Home → Advanced Editor and paste the M code below."),
         ("3. Prepare the destination", "Save a working copy first. On Power BI Data, click inside the offline MarketObservations table → Table Design → Convert to Range. Confirm, then clear the old snapshot range A4:M (including headers and data) to free the sheet for the query output. Keep the worksheet itself."),
@@ -1955,7 +2008,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ("5. Preserve formulas", "Click the new query output table → Table Design → Table Name and set it to MarketObservations. This exact name is used by the opening charts, FX basket, holdings currency conversions and Treasury-yield inputs."),
         ("6. Refresh on opening", "Select Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. You can also enable Refresh every N minutes if the customer needs periodic updates."),
         ("7. Check connection status", "The Start Here sheet checks KFA API and database availability when the workbook opens or Excel recalculates. If your internet returns while the file remains open, press Ctrl+Alt+F9 to check again. A successful check confirms service reachability; use Data → Refresh All to retrieve the market observations."),
-    ]
+    ])
     for row, (heading, detail) in enumerate(steps, start=5):
         guide.write(row - 1, 1, heading, label)
         guide.write(row - 1, 2, detail, body)
@@ -2000,12 +2053,14 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         "in",
         "    Types",
     ]
+    if macro_enabled:
+        m = POWER_QUERY_M.splitlines()
     for row, line in enumerate(m, start=13):
         guide.write(row - 1, 2, line, code)
         guide.set_row(row - 1, 18)
     code_end = 12 + len(m)
     guide.merge_range(code_end + 1, 1, code_end + 3, 2, "Power BI Desktop: Get Data → Web and connect to the same API URL, then normalize the FX and Treasury-bill arrays into a single fact table. For scheduled Power BI Service refresh, publish the model and configure the web source according to your tenant policy.", note)
-    guide.write_url(code_end + 5, 1, "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live market API")
+    guide.write_url(code_end + 5, 1, "https://kenya-financial-analytics.vercel.app/api/powerbi" if macro_enabled else "https://kenya-financial-analytics.vercel.app/api/market", link, string="Open live market API")
     guide.write_url(code_end + 6, 1, "https://learn.microsoft.com/en-us/power-bi/create-reports/sample-datasets", link, string="Microsoft Power BI sample workbook library")
     guide.merge_range(code_end + 8, 1, code_end + 8, 2, "DOWNLOAD READY POWERPOINT PRESENTATION", section)
     guide.merge_range(
@@ -2055,10 +2110,10 @@ class handler(BaseHTTPRequestHandler):
             return
         try:
             fx, bills, refresh = load_report_data()
-            payload = build_workbook(fx, bills, refresh)
-            filename = "Kenya_Financial_Analytics_Market_Report.xlsx"
+            payload = build_live_workbook(fx, bills, refresh)
+            filename = "Kenya_Financial_Analytics_Market_Report.xlsm"
             self.send_response(200)
-            self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            self.send_header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
             self.send_header("Content-Disposition", 'attachment; filename="' + filename + '"')
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "private, no-store")

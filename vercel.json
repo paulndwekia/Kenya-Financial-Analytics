@@ -10,6 +10,9 @@
       "maxDuration": 30
     },
     "api/report.py": {
+      "maxDuration": 30
+    },
+    "api/powerbi.py": {
       "maxDuration": 10
     }
   },

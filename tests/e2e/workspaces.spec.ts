@@ -261,6 +261,7 @@ test("the mobile drawer closes after choosing a workspace", async ({ page }) => 
   await expect(page.locator(".sidebar")).toHaveClass(/open/);
   await page.getByRole("button", { name: "Financial Reports", exact: true }).click();
   await expect(page.locator(".page-title")).toHaveText("Financial Reports");
+  await expect(page.getByRole("link", { name: "Download Power BI data (CSV)" })).toHaveAttribute("href", "/api/powerbi");
   await expect(page.locator(".sidebar")).not.toHaveClass(/open/);
 });
 
@@ -448,8 +449,8 @@ test("financial report exports have the expected formats and platform heading", 
   await page.route("**/api/report", route => route.fulfill({
     status: 200,
     headers: {
-      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "content-disposition": 'attachment; filename="Kenya_Financial_Analytics_Market_Report.xlsx"',
+      "content-type": "application/vnd.ms-excel.sheet.macroEnabled.12",
+      "content-disposition": 'attachment; filename="Kenya_Financial_Analytics_Market_Report.xlsm"',
     },
     body: Buffer.from("PK\\u0003\\u0004KFA report fixture"),
   }));
@@ -458,9 +459,9 @@ test("financial report exports have the expected formats and platform heading", 
 
   const [workbook] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download detailed Excel report" }).click(),
+    page.getByRole("button", { name: "Download Excel workbook (.xlsm)" }).click(),
   ]);
-  expect(workbook.suggestedFilename()).toBe("Kenya_Financial_Analytics_Market_Report.xlsx");
+  expect(workbook.suggestedFilename()).toBe("Kenya_Financial_Analytics_Market_Report.xlsm");
 
   const [summary] = await Promise.all([
     page.waitForEvent("download"),
