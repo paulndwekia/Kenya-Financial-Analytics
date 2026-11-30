@@ -936,14 +936,14 @@ def build_workbook(fx, bills, refresh):
     summary.set_margins(0.25, 0.25, 0.45, 0.45)
     summary.set_header("&CKenya Financial Analytics")
     summary.set_footer("&LConfidential research output&CPage &P of &N&RSource: Central Bank of Kenya")
-    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh)
+    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates)
     start_page.activate()
     start_page.set_first_sheet()
     workbook.close()
     return output.getvalue()
 
 
-def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
+def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates):
     """Add a guided start page, portfolio models and Power BI-ready data."""
     from datetime import datetime, time
 
@@ -1148,7 +1148,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
             model.write_number(r, 2, 0, input_pct)
         model.write_number(r, 3, 0, input_pct)
         model.write_formula(r, 4, f"=B{er}*C{er}", calc_money, 0)
-        model.write_formula(r, 5, f"=IFERROR(B{er}/$B\${total_excel},0)", calc_pct, 0)
+        model.write_formula(r, 5, f"=IFERROR(B{er}/$B${total_excel},0)", calc_pct, 0)
         model.write_formula(r, 6, f"=F{er}*D{er}", calc_pct, 0)
         model.write(r, 7, basis, body)
     model.write(total_row, 0, "TOTAL PORTFOLIO", total_money)
@@ -1248,14 +1248,14 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
         bond.write(cell, label_text, label)
         target = "B" + cell[1:]
         bond.write_number(target, val, input_money if cell == "A4" else input_pct if cell in ("A5", "A6") else body)
-    bond.write("A10", "Modelled dirty price (KES)", label)
-    bond.write_formula("B10", "=SUM(G15:G74)", calc_money, 0)
+    bond.write("A10", "Model price on coupon date (KES)", label)
+    bond.write_formula("B10", "=SUM(G15:G374)", calc_money, 0)
     bond.write("A11", "Macaulay duration (years)", label)
-    bond.write_formula("B11", "=SUM(I15:I74)", calc_num, 0)
+    bond.write_formula("B11", "=SUM(I15:I374)", calc_num, 0)
     bond.write("A12", "Modified duration (years)", label)
     bond.write_formula("B12", "=IFERROR(B11/(1+B6/B8),0)", calc_num, 0)
     bond.write("A13", "Convexity (years squared)", label)
-    bond.write_formula("B13", "=SUM(J15:J74)", calc_num, 0)
+    bond.write_formula("B13", "=SUM(J15:J374)", calc_num, 0)
     bond.write("D10", "Current yield", label)
     bond.write_formula("E10", "=IFERROR(B4*B5/B10,0)", calc_pct, 0)
     bond.write("D11", "Yield convention", label)
@@ -1265,7 +1265,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     bond.write("D13", "Model limitation", label)
     bond.merge_range("E13:J13", "Excludes accrued interest, settlement date, tax, liquidity and issuer-specific terms.", note)
     bond.write_row("A14", ["Period", "Time (years)", "Coupon (KES)", "Principal (KES)", "Total cash flow", "Discount factor", "Present value (KES)", "PV weight", "Duration contribution", "Convexity contribution"], header)
-    for idx, period in enumerate(range(1, 61), start=14):
+    for idx, period in enumerate(range(1, 361), start=14):
         er = idx + 1
         bond.write_number(idx, 0, period, body)
         bond.write_formula(idx, 1, f"=IF(A{er}<=$B$7*$B$8,A{er}/$B$8,0)", calc_num, 0)
@@ -1281,7 +1281,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     for row_idx, delta in enumerate((-0.02, -0.015, -0.01, -0.005, 0, 0.005, 0.01, 0.015, 0.02), start=14):
         er = row_idx + 1
         bond.write_formula(row_idx, 11, f"=$B$6+({delta})", calc_pct, 0.09 + delta)
-        bond.write_formula(row_idx, 12, f"=SUMPRODUCT($E$15:$E$74,1/(1+L{er}/$B$8)^$A$15:$A$74)", calc_money, 0)
+        bond.write_formula(row_idx, 12, f"=SUMPRODUCT($E$15:$E$374,1/(1+L{er}/$B$8)^$A$15:$A$374)", calc_money, 0)
     bond_chart = workbook.add_chart({"type": "line"})
     bond_chart.add_series({"name": "Bond price", "categories": ["Bond Model", 14, 11, 22, 11], "values": ["Bond Model", 14, 12, 22, 12], "line": {"color": blue, "width": 2.5}, "marker": {"type": "circle", "size": 4}})
     bond_chart.set_title({"name": "Bond price sensitivity to yield"})
@@ -1290,6 +1290,8 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     bond_chart.set_legend({"none": True})
     bond_chart.set_size({"width": 540, "height": 310})
     bond.insert_chart("L26", bond_chart)
+    bond.data_validation("B7", {"validate": "decimal", "criteria": "between", "minimum": 0.25, "maximum": 30})
+    bond.data_validation("B8", {"validate": "list", "source": [1, 2, 4, 12]})
     bond.freeze_panes(14, 0)
 
     # Black-Scholes option pricing and Greeks, with a spot-price sensitivity plot.
@@ -1352,6 +1354,9 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     option_chart.set_legend({"position": "bottom"})
     option_chart.set_size({"width": 560, "height": 315})
     options.insert_chart("G20", option_chart)
+    options.data_validation("B4:B5", {"validate": "decimal", "criteria": ">", "value": 0})
+    options.data_validation("B6", {"validate": "decimal", "criteria": ">", "value": 0})
+    options.data_validation("B8", {"validate": "decimal", "criteria": ">", "value": 0})
     options.freeze_panes(13, 0)
 
     # Transparent portfolio rate-shock analysis linked to the editable portfolio.
