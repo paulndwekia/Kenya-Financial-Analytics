@@ -455,6 +455,8 @@ test("financial report exports have the expected formats and platform heading", 
   }));
   await page.goto("/");
   await page.getByRole("button", { name: "Financial Reports", exact: true }).click();
+  await expect(page.getByText("23-worksheet research workbook", { exact: false })).toBeVisible();
+  await expect(page.getByText("22 visible worksheets", { exact: false })).toBeVisible();
 
   const [workbook] = await Promise.all([
     page.waitForEvent("download"),
