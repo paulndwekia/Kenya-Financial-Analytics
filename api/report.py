@@ -1351,7 +1351,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
             elif i < j:
                 correlations.write_number(row_idx, col_idx, 0.0, correlation_fmt)
                 correlations.data_validation(
-                    row_idx, col_idx,
+                    row_idx, col_idx, row_idx, col_idx,
                     {"validate": "decimal", "criteria": "between", "minimum": -1, "maximum": 1},
                 )
             else:
