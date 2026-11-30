@@ -126,7 +126,8 @@ class FinancialReportTests(unittest.TestCase):
             self.assertIn("Power Query", shared_strings)
             self.assertIn("Refresh data when opening the file", shared_strings)
             self.assertIn("Create a Video", shared_strings)
-            self.assertIn("POWERPOINT PRESENTATION HANDOFF", shared_strings)
+            self.assertIn("DOWNLOAD READY POWERPOINT PRESENTATION", shared_strings)
+            self.assertIn("Download the PowerPoint presentation (.pptx)", shared_strings)
 
     def test_report_includes_all_historical_rows_in_history_sheets(self):
         output = build_workbook(self.fx, self.bills, self.refresh)
