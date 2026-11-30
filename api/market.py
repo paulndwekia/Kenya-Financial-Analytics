@@ -15,22 +15,40 @@ def load_market_data():
     with psycopg.connect(database_url, connect_timeout=8, row_factory=dict_row) as conn:
         fx_rows = conn.execute(
             """
+            WITH ranked_fx AS (
+                SELECT observation_date, instrument, rate, source, source_url, imported_at,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY instrument
+                           ORDER BY observation_date DESC
+                       ) AS row_number
+                FROM fx_observations
+                WHERE instrument IN ('USD/KES', 'GBP/KES', 'EUR/KES')
+            )
             SELECT observation_date, instrument, rate, source, source_url, imported_at
-            FROM fx_observations
-            WHERE instrument IN ('USD/KES', 'GBP/KES', 'EUR/KES')
+            FROM ranked_fx
+            WHERE row_number <= 2000
             ORDER BY observation_date ASC, instrument ASC
-            LIMIT 2000
             """
         ).fetchall()
         bill_rows = conn.execute(
             """
+            WITH ranked_bills AS (
+                SELECT auction_date, tenor_days, accepted_rate, price,
+                       amount_offered, amount_accepted, issue_number,
+                       source, source_url, imported_at,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY tenor_days
+                           ORDER BY auction_date DESC
+                       ) AS row_number
+                FROM treasury_bill_observations
+                WHERE tenor_days IN (91, 182, 364)
+            )
             SELECT auction_date, tenor_days, accepted_rate, price,
                    amount_offered, amount_accepted, issue_number,
                    source, source_url, imported_at
-            FROM treasury_bill_observations
-            WHERE tenor_days IN (91, 182, 364)
+            FROM ranked_bills
+            WHERE row_number <= 2000
             ORDER BY auction_date ASC, tenor_days ASC
-            LIMIT 2000
             """
         ).fetchall()
         refresh = conn.execute(
