@@ -1462,7 +1462,6 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         "Pricing limitation: this register does not fetch live security prices or broker valuations. Enter the latest price and cost basis yourself. Only the USD/KES, GBP/KES and EUR/KES currency conversion is linked to the CBK-fed market table. Portfolio values and estimated income update when inputs or the connected FX feed change.",
         note,
     )
-    holdings.autofilter(3, 0, 23, 12)
 
     # Dashboard charts and linked metrics.
     dash = workbook.add_worksheet("Portfolio Dashboard")
