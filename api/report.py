@@ -140,6 +140,7 @@ def build_workbook(fx, bills, refresh):
         "comments": "Generated from the application's stored CBK market observations.",
     })
     workbook.set_calc_mode("auto")
+    start_page = workbook.add_worksheet("Start Here")
 
     fmt = {}
     fmt["title"] = workbook.add_format({
@@ -936,14 +937,14 @@ def build_workbook(fx, bills, refresh):
     summary.set_margins(0.25, 0.25, 0.45, 0.45)
     summary.set_header("&CKenya Financial Analytics")
     summary.set_footer("&LConfidential research output&CPage &P of &N&RSource: Central Bank of Kenya")
-    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates)
+    start_page = _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start_page)
     start_page.activate()
     start_page.set_first_sheet()
     workbook.close()
     return output.getvalue()
 
 
-def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates):
+def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, all_bill_dates, start):
     """Add a guided start page, portfolio models and Power BI-ready data."""
     from datetime import datetime, time
 
@@ -980,7 +981,6 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         imported_label = "Not recorded"
 
     # First-open landing page: macro-free XLSX files cannot display a VBA modal.
-    start = workbook.add_worksheet("Start Here")
     start.hide_gridlines(2)
     start.set_tab_color(gold)
     start.set_column("A:A", 3)
