@@ -1913,10 +1913,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     steps = [
         ("1. Create a query", "In Excel for Windows, select Data → Get Data → From Other Sources → Blank Query. Do not use From Table/Range: this query must read the web API, not the saved snapshot table."),
         ("2. Open Advanced Editor", "In Power Query Editor, select Home → Advanced Editor and paste the M code below."),
-        ("3. Load the table", "Choose Close & Load To… → Table → Existing worksheet, and set the destination to Power BI Data!$A$5. This replaces the offline snapshot with refreshed web data. Confirm the output table is named MarketObservations under Table Design; if Excel assigns another name, rename it exactly."),
-        ("4. Preserve formulas", "The opening charts, FX basket and Treasury-yield inputs use the exact MarketObservations table name. The Power Query result must retain this name each time it refreshes."),
-        ("5. Refresh on opening", "Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. Optionally set a refresh interval."),
-        ("6. Offline access", "When offline, the last successfully saved data remains in the workbook. Save a fresh copy before offline presentations."),
+        ("3. Prepare the destination", "Save a working copy first. On Power BI Data, click inside the offline MarketObservations table → Table Design → Convert to Range. Confirm, then clear the old snapshot range A4:M (including headers and data) to free the sheet for the query output. Keep the worksheet itself."),
+        ("4. Load the live query", "In Power Query Editor choose Close & Load To… → Table → Existing worksheet and select Power BI Data!$A$4. The query output creates a new Excel table in the same position as the snapshot. This is the live internet-fed result."),
+        ("5. Preserve formulas", "Click the new query output table → Table Design → Table Name and set it to MarketObservations. This exact name is used by the opening charts, FX basket, holdings currency conversions and Treasury-yield inputs."),
+        ("6. Refresh on opening", "Select Data → Queries & Connections → right-click the query → Properties → Usage. Enable Refresh data when opening the file. You can also enable Refresh every N minutes if the customer needs periodic updates."),
     ]
     for row, (heading, detail) in enumerate(steps, start=5):
         guide.write(row - 1, 1, heading, label)
