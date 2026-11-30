@@ -2,7 +2,7 @@ import io
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urljoin
 
@@ -13,6 +13,7 @@ from pypdf import PdfReader
 from psycopg.rows import dict_row
 
 CBK_FOREX_URL = "https://www.centralbank.go.ke/new-rates/"
+CBK_VISUALIZATION_URL = "https://www.centralbank.go.ke/visualization/"
 CBK_TBILLS_URL = "https://www.centralbank.go.ke/bills-bonds/treasury-bills/"
 SOURCE = "Central Bank of Kenya"
 HEADERS = {
@@ -21,11 +22,24 @@ HEADERS = {
 }
 
 
-def get(url, accept=None):
+def get(url, accept=None, cache_bust=False):
     headers = dict(HEADERS)
+    headers["Cache-Control"] = "no-cache, no-store, max-age=0"
+    headers["Pragma"] = "no-cache"
     if accept:
         headers["Accept"] = accept
-    response = requests.get(url, headers=headers, timeout=(4, 8), allow_redirects=True)
+
+    request_url = url
+    if cache_bust:
+        separator = "&" if "?" in url else "?"
+        request_url = f"{url}{separator}_kfa_refresh={int(datetime.now(timezone.utc).timestamp())}"
+
+    response = requests.get(
+        request_url,
+        headers=headers,
+        timeout=(4, 8),
+        allow_redirects=True,
+    )
     response.raise_for_status()
     return response
 
@@ -48,67 +62,175 @@ def parse_rate(value):
     return number if number > 0 else None
 
 
-def fetch_fx():
-    # Use CBK's current New Rates page. The older /forex/ page includes
-    # a legacy historical table and is not the current daily feed.
-    response = get(CBK_FOREX_URL)
-    soup = BeautifulSoup(response.text, "html.parser")
+def _latest_complete_fx_rows(observations):
+    if not observations:
+        return []
+
+    latest_date = max(row["date"] for row in observations)
+    latest_rows = {
+        row["instrument"]: row
+        for row in observations
+        if row["date"] == latest_date
+    }
+    required = {"USD/KES", "GBP/KES", "EUR/KES"}
+    if set(latest_rows) != required:
+        return []
+    return list(latest_rows.values())
+
+
+def parse_fx_table(soup, source_url):
     currency_map = {
         "US DOLLAR": "USD/KES",
         "STG POUND": "GBP/KES",
+        "STERLING POUND": "GBP/KES",
         "EURO": "EUR/KES",
     }
-    observations = {}
+    observations = []
+
     for table in soup.find_all("table"):
         for tr in table.find_all("tr"):
-            cells = [cell.get_text(" ", strip=True) for cell in tr.find_all(["th", "td"])]
+            cells = [
+                cell.get_text(" ", strip=True)
+                for cell in tr.find_all(["th", "td"])
+            ]
             if len(cells) < 3:
                 continue
+
             date = parse_date(cells[0])
             currency = re.sub(r"\s+", " ", cells[1].upper()).strip()
             instrument = currency_map.get(currency)
             rate = parse_rate(cells[2])
             if date and instrument and rate and 80 < rate < 250:
-                key = (date.isoformat(), instrument)
-                observations[key] = {
+                observations.append({
                     "date": date.isoformat(),
                     "instrument": instrument,
                     "rate": rate,
                     "source": SOURCE,
-                    "source_url": CBK_FOREX_URL,
-                }
+                    "source_url": source_url,
+                })
 
-    if observations:
-        return sorted(observations.values(), key=lambda row: (row["date"], row["instrument"]))
+    return _latest_complete_fx_rows(observations)
 
-    # Use the daily summary only when CBK supplies its explicit posted date.
-    text = soup.get_text("\n", strip=True)
-    posted = re.search(r"Posted\s+On\s*:?\s*(\d{1,2}-\d{1,2}-\d{4})", text, re.I)
-    posted_date = parse_date(posted.group(1)) if posted else None
-    if not posted_date:
-        raise RuntimeError("CBK New Rates page did not expose dated FX observations or a posted date.")
+
+def parse_fx_summary(text, source_url):
+    section_match = re.search(
+        r"Daily\s+KES\s+Exchange\s+Rates(.*?)(?:Key\s+Rates|QuickLinks|Auction\s+Results)",
+        text,
+        re.I | re.S,
+    )
+    section = section_match.group(1) if section_match else text
+
+    posted = re.search(
+        r"Posted\s+On\s*:?\s*(\d{1,2}[-/]\d{1,2}[-/]\d{4})",
+        section,
+        re.I,
+    )
+    if not posted:
+        return []
+
+    observation_date = parse_date(posted.group(1))
+    if not observation_date:
+        return []
+
     patterns = {
-        "USD/KES": r"US\s+DOLLAR\s*[|:]\s*([0-9]+(?:\.[0-9]+)?)",
-        "GBP/KES": r"STG\s+POUND\s*[|:]\s*([0-9]+(?:\.[0-9]+)?)",
-        "EUR/KES": r"EURO\s*[|:]\s*([0-9]+(?:\.[0-9]+)?)",
+        "USD/KES": r"\bUS\s+DOLLAR\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+        "GBP/KES": r"\bSTG\s+POUND\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+        "EUR/KES": r"\bEURO\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
     }
-    fallback = []
+
+    rows = []
     for instrument, pattern in patterns.items():
-        match = re.search(pattern, text, re.I)
+        match = re.search(pattern, section, re.I)
         if not match:
-            raise RuntimeError("CBK current daily rate missing for " + instrument)
+            return []
         rate = parse_rate(match.group(1))
         if not rate or not 80 < rate < 250:
-            raise RuntimeError("CBK daily rate failed validation for " + instrument)
-        fallback.append({
-            "date": posted_date.isoformat(),
+            return []
+        rows.append({
+            "date": observation_date.isoformat(),
             "instrument": instrument,
             "rate": rate,
             "source": SOURCE,
-            "source_url": CBK_FOREX_URL,
+            "source_url": source_url,
         })
-    return fallback
 
+    return rows
+
+
+def ensure_fx_is_fresh(rows, today=None):
+    if not rows:
+        raise RuntimeError("CBK did not return a complete USD, GBP and EUR rate set.")
+
+    latest_date = max(datetime.strptime(row["date"], "%Y-%m-%d").date() for row in rows)
+    current_date = today or datetime.now(timezone.utc).date()
+    age_days = (current_date - latest_date).days
+
+    if age_days < 0:
+        raise RuntimeError(
+            f"CBK FX observation date {latest_date.isoformat()} is in the future."
+        )
+    # A Friday publication can remain the latest official observation on Monday.
+    # Beyond four calendar days, fail closed instead of reporting a stale import as success.
+    if age_days > 4:
+        raise RuntimeError(
+            "Latest CBK FX observation is stale: "
+            f"{latest_date.isoformat()} ({age_days} days old)."
+        )
+
+    required = {"USD/KES", "GBP/KES", "EUR/KES"}
+    latest_rows = {
+        row["instrument"]: row
+        for row in rows
+        if row["date"] == latest_date.isoformat()
+    }
+    if set(latest_rows) != required:
+        raise RuntimeError(
+            "The latest CBK FX date does not contain all three required currency pairs."
+        )
+
+    return sorted(latest_rows.values(), key=lambda row: row["instrument"])
+
+
+def fetch_fx():
+    candidates = []
+    errors = []
+
+    # Prefer the detailed dated table for its four-decimal precision. If it
+    # has not yet published today's rates, compare it with CBK's daily summary.
+    sources = (
+        (CBK_FOREX_URL, "table"),
+        (CBK_VISUALIZATION_URL, "summary"),
+    )
+    today = datetime.now(timezone.utc).date().isoformat()
+
+    for url, source_type in sources:
+        try:
+            response = get(url, cache_bust=True)
+            soup = BeautifulSoup(response.text, "html.parser")
+
+            if source_type == "table":
+                rows = parse_fx_table(soup, url)
+                if rows:
+                    candidates.append((rows[0]["date"], 2, rows))
+                    # The detailed table is the best source when it has today's rates.
+                    if rows[0]["date"] == today:
+                        break
+            else:
+                rows = parse_fx_summary(soup.get_text("\n", strip=True), url)
+                if rows:
+                    candidates.append((rows[0]["date"], 1, rows))
+        except Exception as exc:
+            errors.append(f"{url}: {str(exc)[:120]}")
+
+    if not candidates:
+        detail = "; ".join(errors) if errors else "No complete dated observations were found."
+        raise RuntimeError("CBK FX sources could not provide current rates. " + detail)
+
+    # Select the newest official publication; for a tied date, prefer the
+    # detailed four-decimal table over the rounded summary widget.
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    selected_rows = candidates[0][2]
+    return ensure_fx_is_fresh(selected_rows)
 
 def extract_auction_date(text):
     for pattern in (
