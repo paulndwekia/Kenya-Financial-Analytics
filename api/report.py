@@ -1015,6 +1015,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     sections = [
         ("Executive Summary", "Headline FX and Treasury indicators with market charts."),
         ("Portfolio Dashboard", "Portfolio value, return, risk, allocation and performance graphs."),
+        ("Bond Model", "Editable bond cash flows, dirty price, YTM, duration, convexity and yield sensitivity."),
+        ("Options & Greeks", "Black–Scholes call/put valuations and core Greeks with spot-price sensitivities."),
+        ("Risk & Stress", "Portfolio bond-duration and Treasury-bill reinvestment sensitivities to yield shocks."),
+        ("FX Backtesting", "Lagged 20/60-observation moving-average research with transaction costs and drawdown."),
         ("Portfolio Model", "Editable KES positions and user assumptions; Treasury yields link to the market table."),
         ("FX Basket Model", "Adjust currency weights and reference capital for a historical FX quote scenario."),
         ("Power BI Data", "A tidy, typed fact table with date, instrument, value, units and source attribution."),
@@ -1219,6 +1223,271 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh):
     pnl.set_legend({"none": True})
     pnl.set_size({"width": 520, "height": 310})
     dash.insert_chart("E13", pnl)
+
+
+
+    # Bond analytics: editable assumptions, cash-flow valuation, duration,
+    # convexity and a native Excel yield-sensitivity chart.
+    bond = workbook.add_worksheet("Bond Model")
+    bond.hide_gridlines(2)
+    bond.set_tab_color(gold)
+    bond.set_column("A:A", 27)
+    bond.set_column("B:B", 18)
+    bond.set_column("C:J", 17)
+    bond.set_column("L:L", 18)
+    bond.set_column("M:M", 20)
+    bond.merge_range("A1:M1", "GOVERNMENT BOND VALUATION & RISK", title)
+    bond.merge_range("A2:M2", "Editable conventional fixed-coupon bond model using periodic compounding. Cash-flow schedule, price, duration and convexity update in Excel.", note)
+    for cell, label_text, val in [
+        ("A4", "Face value (KES)", 1000),
+        ("A5", "Annual coupon rate", 0.10),
+        ("A6", "Annual yield to maturity", 0.09),
+        ("A7", "Years to maturity", 5),
+        ("A8", "Coupon payments per year", 2),
+    ]:
+        bond.write(cell, label_text, label)
+        target = "B" + cell[1:]
+        bond.write_number(target, val, input_money if cell == "A4" else input_pct if cell in ("A5", "A6") else body)
+    bond.write("A10", "Modelled dirty price (KES)", label)
+    bond.write_formula("B10", "=SUM(G15:G74)", calc_money, 0)
+    bond.write("A11", "Macaulay duration (years)", label)
+    bond.write_formula("B11", "=SUM(I15:I74)", calc_num, 0)
+    bond.write("A12", "Modified duration (years)", label)
+    bond.write_formula("B12", "=IFERROR(B11/(1+B6/B8),0)", calc_num, 0)
+    bond.write("A13", "Convexity (years squared)", label)
+    bond.write_formula("B13", "=SUM(J15:J74)", calc_num, 0)
+    bond.write("D10", "Current yield", label)
+    bond.write_formula("E10", "=IFERROR(B4*B5/B10,0)", calc_pct, 0)
+    bond.write("D11", "Yield convention", label)
+    bond.merge_range("E11:F11", "Nominal annual YTM, periodic compounding", body)
+    bond.write("D12", "Cash-flow frequency", label)
+    bond.write_formula("E12", "=B8", calc_num, 2)
+    bond.write("D13", "Model limitation", label)
+    bond.merge_range("E13:J13", "Excludes accrued interest, settlement date, tax, liquidity and issuer-specific terms.", note)
+    bond.write_row("A14", ["Period", "Time (years)", "Coupon (KES)", "Principal (KES)", "Total cash flow", "Discount factor", "Present value (KES)", "PV weight", "Duration contribution", "Convexity contribution"], header)
+    for idx, period in enumerate(range(1, 61), start=14):
+        er = idx + 1
+        bond.write_number(idx, 0, period, body)
+        bond.write_formula(idx, 1, f"=IF(A{er}<=$B$7*$B$8,A{er}/$B$8,0)", calc_num, 0)
+        bond.write_formula(idx, 2, f"=IF(A{er}<=$B$7*$B$8,$B$4*$B$5/$B$8,0)", calc_money, 0)
+        bond.write_formula(idx, 3, f"=IF(A{er}=$B$7*$B$8,$B$4,0)", calc_money, 0)
+        bond.write_formula(idx, 4, f"=C{er}+D{er}", calc_money, 0)
+        bond.write_formula(idx, 5, f"=IF(E{er}>0,1/(1+$B$6/$B$8)^A{er},0)", calc_num, 0)
+        bond.write_formula(idx, 6, f"=E{er}*F{er}", calc_money, 0)
+        bond.write_formula(idx, 7, f"=IFERROR(G{er}/$B$10,0)", calc_pct, 0)
+        bond.write_formula(idx, 8, f"=B{er}*H{er}", calc_num, 0)
+        bond.write_formula(idx, 9, f"=IFERROR(G{er}*A{er}*(A{er}+1)/($B$8^2*(1+$B$6/$B$8)^(A{er}+2))/$B$10,0)", calc_num, 0)
+    bond.write_row("L14", ["Scenario YTM", "Model price (KES)"], header)
+    for row_idx, delta in enumerate((-0.02, -0.015, -0.01, -0.005, 0, 0.005, 0.01, 0.015, 0.02), start=14):
+        er = row_idx + 1
+        bond.write_formula(row_idx, 11, f"=$B$6+({delta})", calc_pct, 0.09 + delta)
+        bond.write_formula(row_idx, 12, f"=SUMPRODUCT($E$15:$E$74,1/(1+L{er}/$B$8)^$A$15:$A$74)", calc_money, 0)
+    bond_chart = workbook.add_chart({"type": "line"})
+    bond_chart.add_series({"name": "Bond price", "categories": ["Bond Model", 14, 11, 22, 11], "values": ["Bond Model", 14, 12, 22, 12], "line": {"color": blue, "width": 2.5}, "marker": {"type": "circle", "size": 4}})
+    bond_chart.set_title({"name": "Bond price sensitivity to yield"})
+    bond_chart.set_x_axis({"name": "Yield to maturity", "num_format": "0.00%"})
+    bond_chart.set_y_axis({"name": "Price (KES)", "num_format": '"KES " #,##0'})
+    bond_chart.set_legend({"none": True})
+    bond_chart.set_size({"width": 540, "height": 310})
+    bond.insert_chart("L26", bond_chart)
+    bond.freeze_panes(14, 0)
+
+    # Black-Scholes option pricing and Greeks, with a spot-price sensitivity plot.
+    options = workbook.add_worksheet("Options & Greeks")
+    options.hide_gridlines(2)
+    options.set_tab_color(blue)
+    options.set_column("A:A", 32)
+    options.set_column("B:B", 20)
+    options.set_column("C:C", 22)
+    options.set_column("D:D", 20)
+    options.set_column("E:E", 20)
+    options.set_column("G:G", 18)
+    options.set_column("H:J", 20)
+    options.merge_range("A1:J1", "OPTIONS VALUATION & BLACK–SCHOLES GREEKS", title)
+    options.merge_range("A2:J2", "European option illustration on a non-dividend-paying underlying. Rates are continuously compounded; volatility and time are annualised.", note)
+    option_inputs = [
+        ("Spot price / underlying (KES)", 130.0, input_money),
+        ("Strike price (KES)", 130.0, input_money),
+        ("Time to expiry (years)", 0.5, body),
+        ("Risk-free rate (continuous)", 0.09, input_pct),
+        ("Annual volatility", 0.20, input_pct),
+    ]
+    for offset, (label_text, val, fmt_obj) in enumerate(option_inputs, start=4):
+        options.write(offset - 1, 0, label_text, label)
+        options.write_number(offset - 1, 1, val, fmt_obj)
+    options.write("A10", "d₁", label)
+    options.write_formula("B10", "=(LN(B4/B5)+(B7+B8^2/2)*B6)/(B8*SQRT(B6))", calc_num, 0)
+    options.write("A11", "d₂", label)
+    options.write_formula("B11", "=B10-B8*SQRT(B6)", calc_num, 0)
+    options.write_row("A13", ["Measure", "Call", "Put", "Unit / convention"], header)
+    option_formulas = [
+        ("Black–Scholes value", "=B4*NORM.S.DIST(B10,TRUE)-B5*EXP(-B7*B6)*NORM.S.DIST(B11,TRUE)", "=B5*EXP(-B7*B6)*NORM.S.DIST(-B11,TRUE)-B4*NORM.S.DIST(-B10,TRUE)", "KES per option unit"),
+        ("Delta", "=NORM.S.DIST(B10,TRUE)", "=NORM.S.DIST(B10,TRUE)-1", "Price sensitivity"),
+        ("Gamma", "=NORM.S.DIST(B10,FALSE)/(B4*B8*SQRT(B6))", "=NORM.S.DIST(B10,FALSE)/(B4*B8*SQRT(B6))", "Delta sensitivity"),
+        ("Vega", "=B4*NORM.S.DIST(B10,FALSE)*SQRT(B6)/100", "=B4*NORM.S.DIST(B10,FALSE)*SQRT(B6)/100", "KES per 1 volatility point"),
+        ("Theta", "=(-B4*NORM.S.DIST(B10,FALSE)*B8/(2*SQRT(B6))-B7*B5*EXP(-B7*B6)*NORM.S.DIST(B11,TRUE))/365", "=(-B4*NORM.S.DIST(B10,FALSE)*B8/(2*SQRT(B6))+B7*B5*EXP(-B7*B6)*NORM.S.DIST(-B11,TRUE))/365", "KES per day"),
+        ("Rho", "=B5*B6*EXP(-B7*B6)*NORM.S.DIST(B11,TRUE)/100", "=-B5*B6*EXP(-B7*B6)*NORM.S.DIST(-B11,TRUE)/100", "KES per 1 percentage point"),
+    ]
+    for row_idx, (measure, call_formula, put_formula, unit_text) in enumerate(option_formulas, start=13):
+        er = row_idx + 1
+        options.write(row_idx, 0, measure, body)
+        options.write_formula(row_idx, 1, call_formula, calc_num, 0)
+        options.write_formula(row_idx, 2, put_formula, calc_num, 0)
+        options.write(row_idx, 3, unit_text, body)
+    options.merge_range("A21:D23", "Model limitations: European exercise only; no dividends, discrete distributions, volatility smile/skew, transaction costs, early exercise or counterparty credit effects. Greeks are local sensitivities, not predictions.", note)
+    options.write_row("G4", ["Spot scenario", "Call value", "Put value"], header)
+    for idx, mult in enumerate((0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30), start=4):
+        er = idx + 1
+        options.write_formula(idx, 6, f"=$B$4*{mult}", calc_money, 130 * mult)
+        d1 = f"(LN(G{er}/$B$5)+($B$7+$B$8^2/2)*$B$6)/($B$8*SQRT($B$6))"
+        d2 = f"({d1}-$B$8*SQRT($B$6))"
+        options.write_formula(idx, 7, f"=G{er}*NORM.S.DIST({d1},TRUE)-$B$5*EXP(-$B$7*$B$6)*NORM.S.DIST({d2},TRUE)", calc_num, 0)
+        options.write_formula(idx, 8, f"=$B$5*EXP(-$B$7*$B$6)*NORM.S.DIST(-{d2},TRUE)-G{er}*NORM.S.DIST(-{d1},TRUE)", calc_num, 0)
+    option_chart = workbook.add_chart({"type": "line"})
+    option_chart.add_series({"name": "Call", "categories": ["Options & Greeks", 4, 6, 16, 6], "values": ["Options & Greeks", 4, 7, 16, 7], "line": {"color": teal, "width": 2.2}})
+    option_chart.add_series({"name": "Put", "categories": ["Options & Greeks", 4, 6, 16, 6], "values": ["Options & Greeks", 4, 8, 16, 8], "line": {"color": gold, "width": 2.2}})
+    option_chart.set_title({"name": "Option value versus underlying price"})
+    option_chart.set_x_axis({"name": "Underlying price (KES)", "num_format": '"KES " #,##0'})
+    option_chart.set_y_axis({"name": "Option value (KES)", "num_format": '"KES " #,##0'})
+    option_chart.set_legend({"position": "bottom"})
+    option_chart.set_size({"width": 560, "height": 315})
+    options.insert_chart("G20", option_chart)
+    options.freeze_panes(13, 0)
+
+    # Transparent portfolio rate-shock analysis linked to the editable portfolio.
+    stress = workbook.add_worksheet("Risk & Stress")
+    stress.hide_gridlines(2)
+    stress.set_tab_color("#C45151")
+    stress.set_column("A:A", 25)
+    stress.set_column("B:E", 22)
+    stress.set_column("F:F", 28)
+    stress.merge_range("A1:F1", "PORTFOLIO RISK & RATE-SHOCK ANALYSIS", title)
+    stress.merge_range("A2:F2", "Bond values are shocked with the duration–convexity approximation. Treasury-bill values show a simple reinvestment-yield sensitivity over each bill tenor.", note)
+    stress.write_row("A4", ["Scenario", "Yield shift", "Bond price P/L (KES)", "T-bill reinvestment change (KES)", "Combined P/L (KES)", "Interpretation"], header)
+    scenarios = [
+        ("Sharp sell-off", 0.02, "Rates rise 200 bps"),
+        ("Bear steepening", 0.01, "Rates rise 100 bps"),
+        ("Moderate sell-off", 0.005, "Rates rise 50 bps"),
+        ("Unchanged", 0, "No rate shock"),
+        ("Moderate rally", -0.005, "Rates fall 50 bps"),
+        ("Strong rally", -0.01, "Rates fall 100 bps"),
+    ]
+    for row_idx, (name, shift, meaning) in enumerate(scenarios, start=4):
+        er = row_idx + 1
+        stress.write(row_idx, 0, name, body)
+        stress.write_number(row_idx, 1, shift, calc_pct)
+        stress.write_formula(row_idx, 2, f"='Portfolio Model'!B9*(-'Bond Model'!B12*B{er}+0.5*'Bond Model'!B13*B{er}^2)", calc_money, 0)
+        bill_formula = (
+            f"='Portfolio Model'!B6*B{er}*91/365"
+            f"+'Portfolio Model'!B7*B{er}*182/365"
+            f"+'Portfolio Model'!B8*B{er}*364/365"
+        )
+        stress.write_formula(row_idx, 3, bill_formula, calc_money, 0)
+        stress.write_formula(row_idx, 4, f"=C{er}+D{er}", calc_money, 0)
+        stress.write(row_idx, 5, meaning, body)
+    stress.merge_range("A12:F14", "Limitations: duration–convexity is a local approximation and assumes a parallel yield shock. The bill calculation is an illustrative reinvestment-income change, not a mark-to-market bill price shock. It excludes correlation, curve twists, credit spreads, liquidity, taxes and transaction costs.", note)
+    stress_chart = workbook.add_chart({"type": "column"})
+    stress_chart.add_series({"name": "Bond price impact", "categories": ["Risk & Stress", 4, 0, 9, 0], "values": ["Risk & Stress", 4, 2, 9, 2], "fill": {"color": blue}})
+    stress_chart.add_series({"name": "T-bill reinvestment impact", "categories": ["Risk & Stress", 4, 0, 9, 0], "values": ["Risk & Stress", 4, 3, 9, 3], "fill": {"color": gold}})
+    stress_chart.set_title({"name": "Portfolio impact across rate scenarios"})
+    stress_chart.set_y_axis({"name": "Change in value / income (KES)", "num_format": '"KES " #,##0'})
+    stress_chart.set_legend({"position": "bottom"})
+    stress_chart.set_size({"width": 700, "height": 340})
+    stress.insert_chart("A16", stress_chart)
+
+    # Historical FX moving-average research. Signals are lagged one observation
+    # so the current return is never used to generate its own position.
+    backtest = workbook.add_worksheet("FX Backtesting")
+    backtest.hide_gridlines(2)
+    backtest.set_tab_color("#C45151")
+    backtest.set_column("A:A", 16)
+    backtest.set_column("B:B", 14)
+    backtest.set_column("C:C", 18)
+    backtest.set_column("D:I", 18)
+    backtest.set_column("J:J", 58)
+    backtest.merge_range("A1:J1", "FX MOVING-AVERAGE BACKTEST RESEARCH", title)
+    backtest.merge_range("A2:J2", "20/60-observation moving-average strategy; signals are lagged one observation. Ten-basis-point cost is charged on each position change. Historical simulation only.", note)
+    backtest.merge_range("A4:J4", "SUMMARY BY CURRENCY PAIR", section)
+    backtest.write_row("A5", ["Pair", "Observations", "Buy & hold", "Strategy net return", "Strategy max drawdown", "Entries / exits", "Average exposure", "Short window", "Long window", "Interpretation"], header)
+    backtest_rows = []
+    for pair in ("USD/KES", "GBP/KES", "EUR/KES"):
+        series = sorted(
+            [r for r in fx if r["instrument"] == pair],
+            key=lambda r: as_date(r["observation_date"]),
+        )
+        levels = [float(r["rate"]) for r in series]
+        data_points = []
+        strategy_index = 1.0
+        buy_hold_index = 1.0
+        last_position = 0
+        strategy_levels = [1.0]
+        entries = 0
+        active_days = 0
+        for i, record in enumerate(series):
+            daily_return = levels[i] / levels[i - 1] - 1 if i > 0 and levels[i - 1] else 0.0
+            short_avg = sum(levels[max(0, i - 19):i + 1]) / min(i + 1, 20) if i >= 0 else None
+            long_avg = sum(levels[max(0, i - 59):i + 1]) / min(i + 1, 60) if i >= 0 else None
+            position = 1 if i >= 60 and (
+                sum(levels[i - 60:i - 40]) / 20 > sum(levels[i - 60:i]) / 60
+            ) else 0
+            # Use yesterday's signal for today's return to avoid look-ahead.
+            prior_position = last_position if i > 0 else 0
+            switched = 1 if position != last_position and i >= 60 else 0
+            if switched:
+                entries += 1
+            net_return = (prior_position * daily_return) - (0.001 if switched else 0.0)
+            strategy_index *= 1 + net_return
+            buy_hold_index *= 1 + daily_return
+            if prior_position:
+                active_days += 1
+            strategy_levels.append(strategy_index)
+            data_points.append([
+                datetime.combine(as_date(record["observation_date"]), time.min),
+                pair, levels[i], daily_return, short_avg if i >= 19 else None,
+                long_avg if i >= 59 else None, prior_position, net_return,
+                buy_hold_index, strategy_index,
+            ])
+            last_position = position
+        strategy_return = strategy_index - 1 if series else None
+        market_return = buy_hold_index - 1 if series else None
+        drawdown = max_drawdown(strategy_levels)
+        exposure = active_days / max(1, len(series))
+        backtest_rows.append([
+            pair, len(series), market_return, strategy_return, drawdown, entries,
+            exposure, 20, 60,
+            "Lagged historical simulation; no forecast or trade instruction.",
+        ])
+        backtest_rows.extend(data_points)
+    for idx, row in enumerate(backtest_rows, start=5):
+        if len(row) == 10:
+            backtest.write_datetime(idx, 0, row[0], workbook.add_format({"num_format": "dd-mmm-yyyy"}))
+            for col, val in enumerate(row[1:], start=1):
+                if val is None:
+                    backtest.write_blank(idx, col, None, body)
+                elif isinstance(val, (int, float)):
+                    backtest.write_number(idx, col, val, calc_num)
+                else:
+                    backtest.write(idx, col, val, body)
+        else:
+            pair, n, buy, strat, dd, trades, exposure, short, long, interp = row
+            backtest.write(idx, 0, pair, body)
+            backtest.write_number(idx, 1, n, body)
+            backtest.write_number(idx, 2, buy if buy is not None else 0, calc_pct)
+            backtest.write_number(idx, 3, strat if strat is not None else 0, calc_pct)
+            backtest.write_number(idx, 4, dd, calc_pct)
+            backtest.write_number(idx, 5, trades, body)
+            backtest.write_number(idx, 6, exposure, calc_pct)
+            backtest.write_number(idx, 7, short, body)
+            backtest.write_number(idx, 8, long, body)
+            backtest.write(idx, 9, interp, body)
+    backtest.merge_range(
+        "A10:J11",
+        "Detail rows follow the pair summary and include the market quote, daily quote change, 20/60 observation averages, lagged position, strategy return after transaction costs, buy-and-hold index and strategy index. Pairs with fewer than 60 observations do not generate strategy positions.",
+        note,
+    )
+    backtest.write_url("A13", "https://kenya-financial-analytics.vercel.app", link, string="Open the web Backtesting workspace for editable parameters and charts")
+    backtest.freeze_panes(5, 0)
+
 
     # FX currency basket model mirroring the app's portfolio workspace.
     basket = workbook.add_worksheet("FX Basket Model")
