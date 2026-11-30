@@ -1477,9 +1477,9 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     dash.set_column("G:G", 24)
     dash.set_column("H:H", 19)
     dash.merge_range("A1:H1", "PORTFOLIO DASHBOARD", title)
-    dash.merge_range("A2:H2", "Change yellow input cells on Portfolio Model to update the KPIs and charts.", note)
+    dash.merge_range("A2:H2", "Update Portfolio Model, Portfolio Correlations and Portfolio Holdings to recalculate the KPIs and charts. Holding prices and cost basis are entered by the customer; foreign-currency conversion uses the connected CBK market table.", note)
     kpis = [
-        ("Portfolio Value", "B5", f"='Portfolio Model'!B{total_excel}", calc_money, 0),
+        ("Strategic Model Value", "B5", f"='Portfolio Model'!B{total_excel}", calc_money, 0),
         ("Expected Annual Return", "D5", f"=IFERROR('Portfolio Model'!E{total_excel}/'Portfolio Model'!B{total_excel},0)", calc_pct, 0),
         ("Expected Annual P&L", "F5", f"='Portfolio Model'!E{total_excel}", calc_money, 0),
         ("Estimated Annual Volatility", "H5", f"='Portfolio Model'!G{total_excel}", calc_pct, 0),
@@ -1487,6 +1487,10 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         ("Concentration (HHI)", "D8", f"=SUMSQ('Portfolio Model'!F{first + 1}:F{last + 1})", calc_num, 0),
         ("Funded Positions", "F8", f'=COUNTIF(\'Portfolio Model\'!B{first + 1}:B{last + 1},">0")', calc_num, 0),
         ("Allocation Check", "H8", f'=IF(ABS(\'Portfolio Model\'!F{total_excel}-1)<0.0001,"Fully allocated","Review weights")', body, "No funded positions"),
+        ("Holdings Market Value", "B11", "='Portfolio Holdings'!G26", calc_money, 0),
+        ("Unrealised P&L", "D11", "='Portfolio Holdings'!I26", calc_money, 0),
+        ("Annual Income Estimate", "F11", "='Portfolio Holdings'!K26", calc_money, 0),
+        ("Active Holdings", "H11", '=COUNTIF(\'Portfolio Holdings\'!G5:G24,">0")', calc_num, 0),
     ]
     for label_text, cell, formula, fmt, cached in kpis:
         letters = "".join(ch for ch in cell if ch.isalpha())
@@ -1495,7 +1499,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
         dash.write(row_num - 2, col_num, label_text, label)
         dash.merge_range(row_num - 1, col_num, row_num, min(col_num + 1, 7), "", fmt)
         dash.write_formula(row_num - 1, col_num, formula, fmt, cached)
-    dash.merge_range("A10:H11", "Expected P&L equals position value multiplied by its expected annual return. Portfolio volatility and one-day VaR use the editable Portfolio Correlations matrix and annual volatility assumptions. Ensure the correlation matrix is valid and review all inputs; risk statistics remain model estimates, not forecasts.", note)
+    dash.merge_range("A13:H14", "Strategic model values are based on asset-class allocations and expected-return inputs. Holdings values use customer-entered security prices and cost basis; foreign-currency holdings translate at the latest connected CBK quote. Risk statistics use the editable correlation matrix and remain model estimates, not forecasts.", note)
     allocation = workbook.add_chart({"type": "doughnut"})
     allocation.add_series({
         "name": "Portfolio weight",
@@ -1507,7 +1511,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     allocation.set_legend({"position": "bottom"})
     allocation.set_hole_size(58)
     allocation.set_size({"width": 520, "height": 310})
-    dash.insert_chart("A13", allocation)
+    dash.insert_chart("A16", allocation)
     pnl = workbook.add_chart({"type": "column"})
     pnl.add_series({
         "name": "Expected annual P&L (KES)",
@@ -1520,7 +1524,7 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     pnl.set_y_axis({"name": "KES", "num_format": '"KES " #,##0'})
     pnl.set_legend({"none": True})
     pnl.set_size({"width": 520, "height": 310})
-    dash.insert_chart("E13", pnl)
+    dash.insert_chart("E16", pnl)
     risk_exposure = workbook.add_chart({"type": "bar"})
     risk_exposure.add_series({
         "name": "Weighted volatility exposure",
@@ -1534,7 +1538,36 @@ def _add_workbook_experience_sheets(workbook, fx, bills, refresh, all_fx_dates, 
     risk_exposure.set_x_axis({"name": "Annual volatility exposure", "num_format": "0.00%"})
     risk_exposure.set_legend({"none": True})
     risk_exposure.set_size({"width": 820, "height": 300})
-    dash.insert_chart("A30", risk_exposure)
+    dash.insert_chart("A33", risk_exposure)
+    holdings_value_chart = workbook.add_chart({"type": "bar"})
+    holdings_value_chart.add_series({
+        "name": "Market Value (KES)",
+        "categories": ["Portfolio Holdings", 4, 0, 23, 0],
+        "values": ["Portfolio Holdings", 4, 6, 23, 6],
+        "fill": {"color": teal},
+        "border": {"none": True},
+        "data_labels": {"value": True, "num_format": '"KES " #,##0'},
+    })
+    holdings_value_chart.set_title({"name": "Market value by holding"})
+    holdings_value_chart.set_x_axis({"name": "KES", "num_format": '"KES " #,##0'})
+    holdings_value_chart.set_legend({"none": True})
+    holdings_value_chart.set_size({"width": 620, "height": 320})
+    dash.insert_chart("A50", holdings_value_chart)
+
+    holdings_pnl_chart = workbook.add_chart({"type": "bar"})
+    holdings_pnl_chart.add_series({
+        "name": "Unrealised P&L (KES)",
+        "categories": ["Portfolio Holdings", 4, 0, 23, 0],
+        "values": ["Portfolio Holdings", 4, 8, 23, 8],
+        "fill": {"color": gold},
+        "border": {"none": True},
+        "data_labels": {"value": True, "num_format": '"KES " #,##0'},
+    })
+    holdings_pnl_chart.set_title({"name": "Unrealised P&L by holding"})
+    holdings_pnl_chart.set_x_axis({"name": "KES", "num_format": '"KES " #,##0'})
+    holdings_pnl_chart.set_legend({"none": True})
+    holdings_pnl_chart.set_size({"width": 620, "height": 320})
+    dash.insert_chart("E50", holdings_pnl_chart)
 
 
 
