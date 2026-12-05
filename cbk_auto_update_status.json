@@ -1,6 +1,6 @@
 {
   "status": "SUCCESS",
-  "last_attempt": "2026-12-04T22:28:44",
+  "last_attempt": "2026-12-05T22:16:20",
   "details": {
     "fx_error": "No CBK weekly bulletin PDFs were discovered.",
     "tbill_importer": false,
