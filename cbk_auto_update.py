@@ -27,7 +27,7 @@ CBK_BULLETIN_INDEX = (
     "https://www.centralbank.go.ke/releases/weekly-bulletin/"
 )
 
-CBK_DAILY_RATES_URL = "https://centralbank.go.ke/statistics/treasury-bond-results/"
+CBK_DAILY_RATES_URL = "https://www.centralbank.go.ke/new-rates/"
 
 SOURCE = "Central Bank of Kenya"
 
