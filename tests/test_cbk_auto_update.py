@@ -65,6 +65,28 @@ class CurrentCbkDailyFxTests(unittest.TestCase):
                 html, "https://www.centralbank.go.ke/new-rates/", as_of=date(2026, 12, 6)
             )
 
+    def test_parses_official_cbk_rates_widget_with_published_date(self):
+        html = """<!doctype html><html><body>
+        <h2>Exchange Rates</h2>
+        <div>Daily KES Exchange Rates</div>
+        <div>US DOLLAR</div><div>130.2</div>
+        <div>STERLING POUND</div><div>168.58</div>
+        <div>EURO</div><div>140.73</div>
+        <a>View More Exchange Rates</a><span>04 December 2026</span>
+        <h2>Key Rates</h2>
+        <div>CBR 8.75 % 07 Oct 2026</div>
+        </body></html>"""
+        rows = parse_current_daily_fx_page(
+            html,
+            "https://centralbank.go.ke/statistics/treasury-bond-results/",
+            as_of=date(2026, 12, 6),
+        )
+        self.assertEqual({row["date"] for row in rows}, {"2026-12-04"})
+        self.assertEqual(
+            {row["instrument"]: row["value"] for row in rows},
+            {"USD/KES": 130.2, "GBP/KES": 168.58, "EUR/KES": 140.73},
+        )
+
     def test_rejects_off_domain_source_url(self):
         with self.assertRaisesRegex(RuntimeError, "official HTTPS CBK domain"):
             parse_current_daily_fx_page(
