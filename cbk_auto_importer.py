@@ -509,9 +509,10 @@ def process_pdf(
 
         return 0
 
-    if auction_date.date() > datetime.now().date():
+    auction_day = datetime.strptime(auction_date, "%Y-%m-%d").date()
+    if auction_day > datetime.now().date():
         print(
-            f"Future-dated CBK result {auction_date.date().isoformat()} is not yet accepted; skipping."
+            f"Future-dated CBK result {auction_day.isoformat()} is not yet accepted; skipping."
         )
         return 0
 
