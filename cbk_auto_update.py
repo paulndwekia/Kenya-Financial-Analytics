@@ -5,10 +5,10 @@ import sys
 import json
 import re
 import os
+import math
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
-import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
@@ -385,14 +385,9 @@ def extract_fx_rows(text):
             "date"
         )
 
-        parsed = pd.to_datetime(
-            raw_date,
-            format="%d-%b-%y",
-            errors="coerce"
-        )
-
-        if pd.isna(parsed):
-
+        try:
+            parsed = datetime.strptime(raw_date, "%d-%b-%y")
+        except ValueError:
             continue
 
         usd = float(
@@ -493,57 +488,40 @@ def ensure_app_db():
 
 
 def save_fx_history(rows):
-
+    """Upsert dated FX rows using only the Python standard library."""
     if not rows:
+        return {"added": 0, "updated": 0}
 
-        return {
-            "added": 0,
-            "updated": 0
-        }
+    # Deduplicate deterministically, keeping the last value supplied for each
+    # (date, instrument) pair just as the former dataframe implementation did.
+    unique = {}
+    for item in rows:
+        date_value = str(item.get("date", "")).strip()[:10]
+        try:
+            parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError(f"Invalid CBK FX observation date: {date_value!r}") from exc
 
-    df = pd.DataFrame(
-        rows
-    )
+        instrument = str(item.get("instrument", "")).strip()
+        if not instrument:
+            raise ValueError("CBK FX row is missing its instrument.")
+        try:
+            value = float(item.get("value"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid CBK FX value for {instrument}.") from exc
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"CBK FX value for {instrument} must be finite and positive.")
 
-    df = df.drop_duplicates(
-        subset=[
-            "date",
-            "instrument"
-        ],
-        keep="last"
-    )
-
-    df["date"] = pd.to_datetime(
-        df["date"]
-    ).dt.strftime(
-        "%Y-%m-%d"
-    )
-
-    df["value"] = pd.to_numeric(
-        df["value"]
-    )
+        normalized_date = parsed_date.strftime("%Y-%m-%d")
+        unique[(normalized_date, instrument)] = (normalized_date, instrument, value)
 
     ensure_app_db()
-
-    con = sqlite3.connect(
-        APP_DB
-    )
-
+    con = sqlite3.connect(APP_DB)
     added = 0
     updated = 0
 
     try:
-
-        for _, row in df.iterrows():
-
-            date = row["date"]
-            instrument = row[
-                "instrument"
-            ]
-            value = float(
-                row["value"]
-            )
-
+        for date_value, instrument, value in unique.values():
             existing = con.execute("""
                 SELECT id
                 FROM market_data
@@ -551,69 +529,33 @@ def save_fx_history(rows):
                   AND instrument = ?
                   AND source = ?
                 LIMIT 1
-            """, (
-                date,
-                instrument,
-                SOURCE
-            )).fetchone()
+            """, (date_value, instrument, SOURCE)).fetchone()
 
             if existing:
-
                 con.execute("""
                     UPDATE market_data
-                    SET
-                        price = ?,
-                        date = ?,
-                        value = ?
+                    SET price = ?, date = ?, value = ?
                     WHERE id = ?
-                """, (
-                    value,
-                    date,
-                    value,
-                    existing[0]
-                ))
-
+                """, (value, date_value, value, existing[0]))
                 updated += 1
-
             else:
-
                 con.execute("""
                     INSERT INTO market_data
                     (
-                        trade_date,
-                        instrument,
-                        price,
-                        yield,
-                        volume,
-                        source,
-                        date,
-                        value
+                        trade_date, instrument, price, yield, volume,
+                        source, date, value
                     )
-                    VALUES (
-                        ?, ?, ?, NULL, NULL, ?, ?, ?
-                    )
+                    VALUES (?, ?, ?, NULL, NULL, ?, ?, ?)
                 """, (
-                    date,
-                    instrument,
-                    value,
-                    SOURCE,
-                    date,
-                    value
+                    date_value, instrument, value, SOURCE, date_value, value
                 ))
-
                 added += 1
 
         con.commit()
-
     finally:
-
         con.close()
 
-    return {
-        "added": added,
-        "updated": updated
-    }
-
+    return {"added": added, "updated": updated}
 
 # =========================================================
 # GET LATEST N BULLETINS
