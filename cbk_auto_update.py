@@ -26,6 +26,8 @@ CBK_BULLETIN_INDEX = (
     "https://www.centralbank.go.ke/releases/weekly-bulletin/"
 )
 
+CBK_DAILY_RATES_URL = "https://www.centralbank.go.ke/new-rates/"
+
 SOURCE = "Central Bank of Kenya"
 
 HEADERS = {
@@ -616,93 +618,162 @@ def save_fx_history(rows):
 # GET LATEST N BULLETINS
 # =========================================================
 
+def fetch_current_daily_fx_rows():
+    """Fetch a complete, recent USD/GBP/EUR set from CBK's current New Rates page."""
+    response = requests.get(
+        CBK_DAILY_RATES_URL,
+        headers=HEADERS,
+        timeout=60,
+        allow_redirects=True,
+    )
+    response.raise_for_status()
+
+    final_host = requests.utils.urlparse(response.url).hostname
+    if final_host not in {"centralbank.go.ke", "www.centralbank.go.ke"}:
+        raise RuntimeError("CBK New Rates redirected outside the official CBK domain.")
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    currency_map = {
+        "US DOLLAR": "USD/KES",
+        "STG POUND": "GBP/KES",
+        "STERLING POUND": "GBP/KES",
+        "EURO": "EUR/KES",
+    }
+    observations = {}
+
+    for table in soup.find_all("table"):
+        for row in table.find_all("tr"):
+            cells = [
+                cell.get_text(" ", strip=True)
+                for cell in row.find_all(["th", "td"])
+            ]
+            if len(cells) < 3:
+                continue
+
+            observed = parse_date_from_text(cells[0])
+            currency = re.sub(r"\s+", " ", cells[1].upper()).strip()
+            instrument = currency_map.get(currency)
+            if observed is None or instrument is None:
+                continue
+
+            try:
+                value = float(re.sub(r"[^0-9.\-]", "", cells[2]))
+            except ValueError:
+                continue
+
+            limits = {
+                "USD/KES": (80, 200),
+                "GBP/KES": (100, 250),
+                "EUR/KES": (100, 200),
+            }
+            low, high = limits[instrument]
+            if not low < value < high:
+                continue
+
+            observation_date = observed.strftime("%Y-%m-%d")
+            key = (observation_date, instrument)
+            observations[key] = {
+                "date": observation_date,
+                "instrument": instrument,
+                "value": value,
+                "source": SOURCE,
+            }
+
+    if not observations:
+        raise RuntimeError("CBK New Rates did not return a parseable dated USD/KES, GBP/KES and EUR/KES table.")
+
+    latest_date = max(key[0] for key in observations)
+    latest = {
+        instrument: row
+        for (row_date, instrument), row in observations.items()
+        if row_date == latest_date
+    }
+    required = {"USD/KES", "GBP/KES", "EUR/KES"}
+    if set(latest) != required:
+        raise RuntimeError(
+            f"Latest CBK New Rates date {latest_date} is incomplete: "
+            f"{sorted(set(latest))}; expected {sorted(required)}."
+        )
+
+    parsed_date = datetime.strptime(latest_date, "%Y-%m-%d").date()
+    age_days = (datetime.now().date() - parsed_date).days
+    if age_days < 0 or age_days > 4:
+        raise RuntimeError(
+            f"Latest CBK New Rates observation is stale or future-dated: "
+            f"{latest_date} ({age_days} days old)."
+        )
+
+    return [latest[pair] for pair in ("USD/KES", "GBP/KES", "EUR/KES")]
+
+
 def update_fx_from_bulletins():
+    # Use the current official daily rates page first. The old weekly-bulletin
+    # index is retained only as a dated fallback for temporary page outages.
+    try:
+        rows = fetch_current_daily_fx_rows()
+        result = save_fx_history(rows)
+        log(f"CBK New Rates FX refresh succeeded: {len(rows)} latest currency observations.")
+        return {
+            "source": "CBK New Rates",
+            "bulletins_processed": 0,
+            "observations_seen": len(rows),
+            "added": result["added"],
+            "updated": result["updated"],
+        }
+    except Exception as primary_error:
+        log(
+            "CBK New Rates page unavailable or invalid; trying dated weekly bulletins: "
+            f"{type(primary_error).__name__}: {primary_error}"
+        )
 
     bulletins = discover_bulletins()
-
     if not bulletins:
-
         raise RuntimeError(
-            "No CBK weekly bulletin PDFs were discovered."
+            "CBK New Rates failed and no CBK weekly bulletin PDFs were discovered."
         )
 
-    # We only need the newest few bulletins on each run.
-    # Overlap ensures that a temporary missed bulletin
-    # doesn't create a permanent gap.
+    # Overlap recent bulletins so a transient failed run does not create a gap.
     recent = bulletins[:4]
-
-    log(
-        f"CBK bulletins discovered: {len(bulletins)}"
-    )
-
-    log(
-        f"Processing newest {len(recent)} bulletins."
-    )
+    log(f"CBK bulletins discovered: {len(bulletins)}; processing newest {len(recent)}.")
 
     rows = []
-
     processed = 0
-
-    for index, item in enumerate(
-        recent,
-        start=1
-    ):
-
+    for index, item in enumerate(recent, start=1):
         try:
-
             label = item["label"] or item["url"]
-
-            log(
-                f"FX bulletin {index}: {label}"
-            )
-
-            path = download_bulletin(
-                item,
-                index
-            )
-
-            pdf_text = extract_pdf_text(
-                path
-            )
-
-            extracted = extract_fx_rows(
-                pdf_text
-            )
-
-            log(
-                f"  Extracted {len(extracted)} observations."
-            )
-
-            rows.extend(
-                extracted
-            )
-
+            log(f"FX bulletin {index}: {label}")
+            path = download_bulletin(item, index)
+            pdf_text = extract_pdf_text(path)
+            extracted = extract_fx_rows(pdf_text)
+            log(f"  Extracted {len(extracted)} dated observations.")
+            rows.extend(extracted)
             processed += 1
-
         except Exception as error:
-
-            log(
-                f"  Bulletin skipped: {error}"
-            )
+            log(f"  Bulletin skipped: {error}")
 
     if not rows:
+        raise RuntimeError("No daily FX observations were extracted from the recent CBK bulletins.")
 
-        raise RuntimeError(
-            "No daily FX observations were extracted "
-            "from the latest CBK bulletins."
-        )
+    latest_date = max(row["date"] for row in rows)
+    latest_rows = [row for row in rows if row["date"] == latest_date]
+    required = {"USD/KES", "GBP/KES", "EUR/KES"}
+    if {row["instrument"] for row in latest_rows} != required:
+        raise RuntimeError(f"Latest CBK bulletin FX date {latest_date} is missing one or more required currency pairs.")
 
-    result = save_fx_history(
-        rows
-    )
+    parsed_date = datetime.strptime(latest_date, "%Y-%m-%d").date()
+    age_days = (datetime.now().date() - parsed_date).days
+    if age_days < 0 or age_days > 4:
+        raise RuntimeError(f"Latest CBK bulletin FX observation is stale or future-dated: {latest_date} ({age_days} days old).")
 
+    result = save_fx_history(rows)
     return {
+        "source": "CBK weekly-bulletin fallback",
         "bulletins_processed": processed,
         "observations_seen": len(rows),
+        "latest_observation_date": latest_date,
         "added": result["added"],
-        "updated": result["updated"]
+        "updated": result["updated"],
     }
-
 
 # =========================================================
 # EXISTING T-BILL IMPORTER
@@ -928,6 +999,44 @@ def sync_treasury_bills():
     return synced
 
 
+def treasury_bill_feed_freshness():
+    """Check the latest complete CBK auction date already stored in the importer DB."""
+    if not CBK_DB.exists():
+        return {"fresh": False, "latest_auction_date": None, "tenor_count": 0}
+
+    source = sqlite3.connect(CBK_DB)
+    try:
+        exists = source.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='treasury_bill_rates'"
+        ).fetchone()[0]
+        if not exists:
+            return {"fresh": False, "latest_auction_date": None, "tenor_count": 0}
+
+        row = source.execute("""
+            SELECT auction_date, COUNT(DISTINCT tenor_days)
+            FROM treasury_bill_rates
+            WHERE tenor_days IN (91, 182, 364)
+            GROUP BY auction_date
+            ORDER BY auction_date DESC
+            LIMIT 1
+        """).fetchone()
+    finally:
+        source.close()
+
+    if not row or not row[0]:
+        return {"fresh": False, "latest_auction_date": None, "tenor_count": 0}
+
+    latest_date = datetime.strptime(str(row[0])[:10], "%Y-%m-%d").date()
+    age_days = (datetime.now().date() - latest_date).days
+    tenor_count = int(row[1] or 0)
+    return {
+        "fresh": 0 <= age_days <= 14 and tenor_count == 3,
+        "latest_auction_date": latest_date.isoformat(),
+        "age_days": age_days,
+        "tenor_count": tenor_count,
+    }
+
+
 # =========================================================
 # MAIN
 # =========================================================
@@ -996,11 +1105,16 @@ def run():
             f"{synced} records."
         )
 
-        tb_ok = (
-            tb_import_ok
-            or
-            synced > 0
-        )
+        tbill_freshness = treasury_bill_feed_freshness()
+        details["tbill_freshness"] = tbill_freshness
+        tb_ok = bool(tbill_freshness["fresh"])
+        if not tb_ok:
+            log(
+                "Treasury Bill feed is not current: "
+                f"latest={tbill_freshness.get('latest_auction_date')}, "
+                f"tenors={tbill_freshness.get('tenor_count')}, "
+                f"age_days={tbill_freshness.get('age_days')}"
+            )
 
     except Exception as error:
 
@@ -1018,28 +1132,19 @@ def run():
     # FINAL STATUS
     # -----------------------------------------------------
 
-    if fx_ok or tb_ok:
-
-        save_status(
-            "SUCCESS",
-            details
-        )
-
-        log(
-            "AUTOMATIC CBK UPDATE FINISHED SUCCESSFULLY."
-        )
-
+    if fx_ok and tb_ok:
+        final_status = "SUCCESS"
+        log("AUTOMATIC CBK UPDATE FINISHED: FX and Treasury Bill feeds are current.")
+    elif fx_ok or tb_ok:
+        final_status = "PARTIAL"
+        log("AUTOMATIC CBK UPDATE PARTIAL: one feed is current and at least one feed needs attention.")
     else:
+        final_status = "FAILED"
+        log("AUTOMATIC CBK UPDATE FAILED: no feed passed its freshness check.")
 
-        save_status(
-            "FAILED",
-            details
-        )
-
-        log(
-            "AUTOMATIC CBK UPDATE FAILED."
-        )
+    save_status(final_status, details)
+    return final_status == "SUCCESS"
 
 
 if __name__ == "__main__":
-    run()
+    raise SystemExit(0 if run() else 1)
