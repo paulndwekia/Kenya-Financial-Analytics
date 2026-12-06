@@ -141,18 +141,53 @@ def get_cbk_page():
         "Connecting to official CBK Treasury Bill page..."
     )
 
-    response = requests.get(
-        CBK_URL,
-        headers=HEADERS,
-        timeout=30,
-        allow_redirects=True
-    )
+    current_url = CBK_URL
+    response = None
+    redirect_chain = []
+
+    with requests.Session() as session:
+        for _ in range(6):
+            response = session.get(
+                current_url,
+                headers=HEADERS,
+                timeout=30,
+                allow_redirects=False,
+            )
+
+            if response.status_code not in (301, 302, 303, 307, 308):
+                break
+
+            location = response.headers.get("Location")
+            if not location:
+                raise RuntimeError(
+                    f"CBK returned HTTP {response.status_code} without a Location header."
+                )
+
+            next_url = urljoin(current_url, location)
+            parsed = requests.utils.urlparse(next_url)
+            if parsed.scheme != "https" or parsed.hostname not in {
+                "centralbank.go.ke", "www.centralbank.go.ke"
+            }:
+                raise RuntimeError("CBK redirect left the official HTTPS domain.")
+
+            redirect_chain.append((response.status_code, next_url))
+            current_url = next_url
+        else:
+            raise RuntimeError("CBK exceeded the six-redirect safety limit.")
+
+    if response is None:
+        raise RuntimeError("CBK did not return an HTTP response.")
 
     response.raise_for_status()
 
+    if not response.text.strip():
+        raise RuntimeError("CBK Treasury Bills Results returned an empty HTML document.")
+
     print(
-        f"CBK page loaded: HTTP {response.status_code}"
+        f"CBK page loaded: HTTP {response.status_code} at {response.url}"
     )
+    for status_code, redirected_url in redirect_chain:
+        print(f"  Followed CBK redirect HTTP {status_code}: {redirected_url}")
 
     return response.text
 
