@@ -27,7 +27,7 @@ CBK_BULLETIN_INDEX = (
     "https://www.centralbank.go.ke/releases/weekly-bulletin/"
 )
 
-CBK_DAILY_RATES_URL = "https://www.centralbank.go.ke/new-rates/"
+CBK_DAILY_RATES_URL = "https://centralbank.go.ke/statistics/treasury-bond-results/"
 
 SOURCE = "Central Bank of Kenya"
 
@@ -641,11 +641,17 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
             page_text,
             re.IGNORECASE,
         )
+        if not posted_match:
+            posted_match = re.search(
+                r"View\s+More\s+Exchange\s+Rates\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})",
+                page_text,
+                re.IGNORECASE,
+            )
         posted_date = parse_date_from_text(posted_match.group(1)) if posted_match else None
 
         summary_patterns = {
             "USD/KES": r"\bUS\s+DOLLAR\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
-            "GBP/KES": r"\bSTG\s+POUND\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+            "GBP/KES": r"\b(?:STG|STERLING)\s+POUND\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
             "EUR/KES": r"\bEURO\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
         }
         summary = {}
