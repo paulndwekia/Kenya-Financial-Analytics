@@ -1,6 +1,6 @@
 import unittest
 
-from cbk_auto_update import determine_refresh_status, is_tbill_feed_healthy
+from cbk_refresh_status import determine_refresh_status, is_tbill_feed_healthy
 
 
 class CbkRefreshStatusTests(unittest.TestCase):
