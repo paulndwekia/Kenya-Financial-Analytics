@@ -42,10 +42,7 @@ DOWNLOAD_DIR.mkdir(
     exist_ok=True
 )
 
-CBK_URL = (
-    "https://www.centralbank.go.ke/"
-    "bills-bonds/treasury-bills/"
-)
+CBK_URL = "https://centralbank.go.ke/treasury-bills-on-offer/"
 
 HEADERS = {
     "User-Agent":
@@ -510,6 +507,12 @@ def process_pdf(
             "Auction date not detected."
         )
 
+        return 0
+
+    if auction_date.date() > datetime.now().date():
+        print(
+            f"Future-dated CBK result {auction_date.date().isoformat()} is not yet accepted; skipping."
+        )
         return 0
 
     rates = extract_rates(
