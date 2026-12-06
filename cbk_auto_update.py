@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import sqlite3
 import subprocess
 import sys
@@ -11,6 +11,7 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
+from cbk_refresh_status import determine_refresh_status, is_tbill_feed_healthy
 
 
 BASE = Path(__file__).resolve().parent
@@ -996,10 +997,9 @@ def run():
             f"{synced} records."
         )
 
-        tb_ok = (
-            tb_import_ok
-            or
-            synced > 0
+        tb_ok = is_tbill_feed_healthy(
+            tb_import_succeeded=tb_import_ok,
+            synchronized_records=synced,
         )
 
     except Exception as error:
@@ -1018,28 +1018,29 @@ def run():
     # FINAL STATUS
     # -----------------------------------------------------
 
-    if fx_ok or tb_ok:
+    status = determine_refresh_status(fx_ok, tb_ok)
+    save_status(status, details)
 
-        save_status(
-            "SUCCESS",
-            details
-        )
+    if status == "SUCCESS":
+        log("AUTOMATIC CBK UPDATE FINISHED SUCCESSFULLY.")
+        return 0
 
+    if status == "PARTIAL":
+        failed_feeds = []
+        if not fx_ok:
+            failed_feeds.append("FX")
+        if not tb_ok:
+            failed_feeds.append("Treasury Bills")
         log(
-            "AUTOMATIC CBK UPDATE FINISHED SUCCESSFULLY."
+            "AUTOMATIC CBK UPDATE PARTIAL: "
+            + ", ".join(failed_feeds)
+            + " feed did not complete successfully."
         )
+        return 1
 
-    else:
-
-        save_status(
-            "FAILED",
-            details
-        )
-
-        log(
-            "AUTOMATIC CBK UPDATE FAILED."
-        )
+    log("AUTOMATIC CBK UPDATE FAILED: FX and Treasury Bills feeds did not complete successfully.")
+    return 1
 
 
 if __name__ == "__main__":
-    run()
+    raise SystemExit(run())
