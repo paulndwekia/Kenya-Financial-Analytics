@@ -3,6 +3,7 @@ name: Kenya Financial Analytics CI
 on:
   push:
     branches:
+      - master
       - vercel-react-migration
   pull_request:
     branches:
@@ -26,7 +27,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Check Python API syntax
-        run: python -m py_compile api/market.py api/refresh.py api/report.py
+        run: python -m py_compile api/market.py api/refresh.py api/report.py cbk_auto_update.py
 
       - name: Test formatted financial report workbook
         run: python -m unittest discover -s tests -v
