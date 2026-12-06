@@ -61,7 +61,7 @@ jobs:
             git commit -m "chore: update CBK market data"
             # Daily data commits can overlap with code maintenance. Rebase the
             # generated snapshot onto the latest mainline before pushing.
-            git pull --rebase origin master
+            git pull --rebase -X theirs origin master
             git push origin HEAD:master
           fi
       - name: Fail the workflow unless both market feeds are verified current
