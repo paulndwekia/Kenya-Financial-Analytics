@@ -7,7 +7,6 @@ on:
     paths:
       - "cbk_auto_update.py"
       - "cbk_auto_importer.py"
-      - "cbk_auto_update_status.json"
       - ".github/workflows/cbk-market-update.yml"
   workflow_dispatch:
   schedule:
@@ -53,7 +52,6 @@ jobs:
         run: |
           git add kenya_financial_analytics.db
           git add kenya_market.db
-          git add cbk_auto_update_status.json
 
           if git diff --cached --quiet; then
             echo "No new CBK data to commit."
