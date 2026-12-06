@@ -1,9 +1,15 @@
 {
-  "status": "SUCCESS",
-  "last_attempt": "2026-12-05T22:16:20",
+  "status": "FAILED",
+  "last_attempt": "2026-12-06T09:37:28",
   "details": {
-    "fx_error": "No CBK weekly bulletin PDFs were discovered.",
+    "fx_error": "CBK New Rates failed and no CBK weekly bulletin PDFs were discovered.",
     "tbill_importer": false,
-    "tbill_synced": 54
+    "tbill_synced": 54,
+    "tbill_freshness": {
+      "fresh": false,
+      "latest_auction_date": "2026-09-14",
+      "age_days": 83,
+      "tenor_count": 3
+    }
   }
 }
