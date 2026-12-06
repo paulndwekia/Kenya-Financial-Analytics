@@ -694,14 +694,30 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
 
 
 def fetch_current_daily_fx_rows():
-    response = requests.get(
+    failures = []
+    # The dedicated New Rates page is preferred; the Visualization endpoint
+    # is the official summary fallback used when the detailed table is loaded
+    # client-side and is not present in the initial HTML response.
+    for url in (
         CBK_DAILY_RATES_URL,
-        headers=HEADERS,
-        timeout=60,
-        allow_redirects=True,
+        "https://www.centralbank.go.ke/visualization/",
+    ):
+        try:
+            response = requests.get(
+                url,
+                headers=HEADERS,
+                timeout=60,
+                allow_redirects=True,
+            )
+            response.raise_for_status()
+            return parse_current_daily_fx_page(response.text, response.url)
+        except Exception as error:
+            failures.append(f"{url}: {type(error).__name__}: {error}")
+
+    raise RuntimeError(
+        "CBK daily FX endpoints could not provide a complete fresh currency set. "
+        + " | ".join(failures)
     )
-    response.raise_for_status()
-    return parse_current_daily_fx_page(response.text, response.url)
 
 
 def update_fx_from_bulletins():
