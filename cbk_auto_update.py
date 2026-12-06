@@ -618,21 +618,13 @@ def save_fx_history(rows):
 # GET LATEST N BULLETINS
 # =========================================================
 
-def fetch_current_daily_fx_rows():
-    """Fetch a complete, recent USD/GBP/EUR set from CBK's current New Rates page."""
-    response = requests.get(
-        CBK_DAILY_RATES_URL,
-        headers=HEADERS,
-        timeout=60,
-        allow_redirects=True,
-    )
-    response.raise_for_status()
+def parse_current_daily_fx_page(markup, source_url):
+    """Parse a complete, recent USD/GBP/EUR set from CBK's New Rates HTML."""
+    parsed_url = requests.utils.urlparse(source_url)
+    if parsed_url.scheme != "https" or parsed_url.hostname not in {"centralbank.go.ke", "www.centralbank.go.ke"}:
+        raise RuntimeError("CBK New Rates resolved outside the official HTTPS CBK domain.")
 
-    final_host = requests.utils.urlparse(response.url).hostname
-    if final_host not in {"centralbank.go.ke", "www.centralbank.go.ke"}:
-        raise RuntimeError("CBK New Rates redirected outside the official CBK domain.")
-
-    soup = BeautifulSoup(response.text, "html.parser")
+    soup = BeautifulSoup(markup, "html.parser")
     currency_map = {
         "US DOLLAR": "USD/KES",
         "STG POUND": "GBP/KES",
@@ -651,13 +643,13 @@ def fetch_current_daily_fx_rows():
                 continue
 
             observed = parse_date_from_text(cells[0])
-            currency = re.sub(r"\s+", " ", cells[1].upper()).strip()
+            currency = re.sub(r"\\s+", " ", cells[1].upper()).strip()
             instrument = currency_map.get(currency)
             if observed is None or instrument is None:
                 continue
 
             try:
-                value = float(re.sub(r"[^0-9.\-]", "", cells[2]))
+                value = float(re.sub(r"[^0-9.\\-]", "", cells[2]))
             except ValueError:
                 continue
 
@@ -704,6 +696,17 @@ def fetch_current_daily_fx_rows():
         )
 
     return [latest[pair] for pair in ("USD/KES", "GBP/KES", "EUR/KES")]
+
+
+def fetch_current_daily_fx_rows():
+    response = requests.get(
+        CBK_DAILY_RATES_URL,
+        headers=HEADERS,
+        timeout=60,
+        allow_redirects=True,
+    )
+    response.raise_for_status()
+    return parse_current_daily_fx_page(response.text, response.url)
 
 
 def update_fx_from_bulletins():
