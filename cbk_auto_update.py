@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import sqlite3
 import subprocess
 import sys
@@ -11,6 +11,7 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
+from cbk_refresh_status import determine_refresh_status, is_tbill_feed_healthy
 
 
 BASE = Path(__file__).resolve().parent
@@ -926,24 +927,6 @@ def sync_treasury_bills():
         con.close()
 
     return synced
-
-
-def is_tbill_feed_healthy(tb_import_succeeded: bool, synchronized_records: int) -> bool:
-    """Only treat the T-Bill feed as healthy after a successful source import.
-
-    Existing database rows may still synchronize after the upstream import has
-    failed; that must not turn an outage into a false success.
-    """
-    return bool(tb_import_succeeded and synchronized_records > 0)
-
-
-def determine_refresh_status(fx_ok: bool, tb_ok: bool) -> str:
-    """Return a truthful aggregate status for the required market feeds."""
-    if fx_ok and tb_ok:
-        return "SUCCESS"
-    if fx_ok or tb_ok:
-        return "PARTIAL"
-    return "FAILED"
 
 
 # =========================================================
