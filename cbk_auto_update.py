@@ -6,6 +6,7 @@ import json
 import re
 import os
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 
 import pandas as pd
 import requests
@@ -618,9 +619,9 @@ def save_fx_history(rows):
 # GET LATEST N BULLETINS
 # =========================================================
 
-def parse_current_daily_fx_page(markup, source_url):
+def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
     """Parse a complete, recent USD/GBP/EUR set from CBK's New Rates HTML."""
-    parsed_url = requests.utils.urlparse(source_url)
+    parsed_url = urlparse(source_url)
     if parsed_url.scheme != "https" or parsed_url.hostname not in {"centralbank.go.ke", "www.centralbank.go.ke"}:
         raise RuntimeError("CBK New Rates resolved outside the official HTTPS CBK domain.")
 
@@ -688,7 +689,7 @@ def parse_current_daily_fx_page(markup, source_url):
         )
 
     parsed_date = datetime.strptime(latest_date, "%Y-%m-%d").date()
-    age_days = (datetime.now().date() - parsed_date).days
+    age_days = ((as_of or datetime.now().date()) - parsed_date).days
     if age_days < 0 or age_days > 4:
         raise RuntimeError(
             f"Latest CBK New Rates observation is stale or future-dated: "
