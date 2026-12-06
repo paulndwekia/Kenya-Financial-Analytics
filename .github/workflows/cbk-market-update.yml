@@ -30,15 +30,18 @@ jobs:
           pip install pandas requests beautifulsoup4 pypdf
 
       - name: Run CBK updater
+        continue-on-error: true
         run: |
           python cbk_auto_update.py
 
       - name: Configure Git
+        if: always()
         run: |
           git config user.name "KFA CBK Updater"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Commit updated market data
+        if: always()
         run: |
           git add kenya_financial_analytics.db
           git add kenya_market.db
@@ -50,3 +53,29 @@ jobs:
             git commit -m "chore: update CBK market data"
             git push
           fi
+      - name: Fail the workflow unless both market feeds are verified current
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          path = Path("cbk_auto_update_status.json")
+          if not path.is_file():
+              raise SystemExit("CBK updater did not write its status file.")
+
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          status = payload.get("status")
+          last_attempt = str(payload.get("last_attempt", ""))
+          today_utc = datetime.now(timezone.utc).date().isoformat()
+
+          print(json.dumps(payload, indent=2))
+          if last_attempt[:10] != today_utc:
+              raise SystemExit("CBK updater status is not from this workflow run.")
+          if status != "SUCCESS":
+              raise SystemExit(
+                  f"Market-data feed health is {status!r}; check the FX/Treasury Bill errors above."
+              )
+          PY
+
