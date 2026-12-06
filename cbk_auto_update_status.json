@@ -1,9 +1,9 @@
 {
   "status": "FAILED",
-  "last_attempt": "2026-12-06T09:39:32",
+  "last_attempt": "2026-12-06T09:43:31",
   "details": {
     "fx_error": "CBK New Rates failed and no CBK weekly bulletin PDFs were discovered.",
-    "tbill_importer": false,
+    "tbill_importer": true,
     "tbill_synced": 54,
     "tbill_freshness": {
       "fresh": false,
