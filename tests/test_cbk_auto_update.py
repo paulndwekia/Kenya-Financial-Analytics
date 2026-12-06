@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from cbk_auto_update import parse_current_daily_fx_page
 
@@ -17,7 +18,7 @@ class CurrentCbkDailyFxTests(unittest.TestCase):
         </tbody></table></body></html>"""
 
         rows = parse_current_daily_fx_page(
-            html, "https://www.centralbank.go.ke/new-rates/"
+            html, "https://www.centralbank.go.ke/new-rates/", as_of=date(2026, 12, 6)
         )
 
         self.assertEqual({row["date"] for row in rows}, {"2026-12-04"})
