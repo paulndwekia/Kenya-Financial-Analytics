@@ -1023,6 +1023,7 @@ def treasury_bill_feed_freshness():
             SELECT auction_date, COUNT(DISTINCT tenor_days)
             FROM treasury_bill_rates
             WHERE tenor_days IN (91, 182, 364)
+              AND date(auction_date) <= date('now')
             GROUP BY auction_date
             ORDER BY auction_date DESC
             LIMIT 1
