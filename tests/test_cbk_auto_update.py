@@ -33,6 +33,38 @@ class CurrentCbkDailyFxTests(unittest.TestCase):
             "EUR/KES": 140.73,
         })
 
+    def test_parses_cbk_current_daily_summary_when_table_rows_are_client_rendered(self):
+        html = """<!doctype html><html><body>
+        <h2>Daily KES Exchange Rates</h2>
+        <p>US DOLLAR | 130.20</p>
+        <p>STG POUND | 168.58</p>
+        <p>EURO | 140.73</p>
+        <p>More...</p>
+        <p>Posted On: 04-12-2026</p>
+        <h2>Key Rates</h2>
+        </body></html>"""
+
+        rows = parse_current_daily_fx_page(
+            html, "https://www.centralbank.go.ke/new-rates/", as_of=date(2026, 12, 6)
+        )
+
+        self.assertEqual({row["date"] for row in rows}, {"2026-12-04"})
+        self.assertEqual(
+            {row["instrument"]: row["value"] for row in rows},
+            {"USD/KES": 130.2, "GBP/KES": 168.58, "EUR/KES": 140.73},
+        )
+
+    def test_rejects_future_published_fx_summary(self):
+        html = """<html><body>
+        Daily KES Exchange Rates
+        US DOLLAR | 130.20 STG POUND | 168.58 EURO | 140.73 More...
+        Posted On: 07-12-2026 Key Rates
+        </body></html>"""
+        with self.assertRaisesRegex(RuntimeError, "future-dated"):
+            parse_current_daily_fx_page(
+                html, "https://www.centralbank.go.ke/new-rates/", as_of=date(2026, 12, 6)
+            )
+
     def test_rejects_off_domain_source_url(self):
         with self.assertRaisesRegex(RuntimeError, "official HTTPS CBK domain"):
             parse_current_daily_fx_page(
@@ -46,7 +78,7 @@ class CurrentCbkDailyFxTests(unittest.TestCase):
         <tr><td>04/12/2026</td><td>US DOLLAR</td><td>130.2000</td></tr>
         <tr><td>04/12/2026</td><td>EURO</td><td>140.7300</td></tr>
         </table>"""
-        with self.assertRaisesRegex(RuntimeError, "incomplete"):
+        with self.assertRaisesRegex(RuntimeError, "complete dated"):
             parse_current_daily_fx_page(
                 html, "https://www.centralbank.go.ke/new-rates/"
             )
