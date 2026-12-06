@@ -562,7 +562,7 @@ def save_fx_history(rows):
 # =========================================================
 
 def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
-    """Parse a complete, recent USD/GBP/EUR set from CBK's New Rates HTML."""
+    """Parse CBK's current daily FX summary or its dated exchange-rate table."""
     parsed_url = urlparse(source_url)
     if parsed_url.scheme != "https" or parsed_url.hostname not in {"centralbank.go.ke", "www.centralbank.go.ke"}:
         raise RuntimeError("CBK New Rates resolved outside the official HTTPS CBK domain.")
@@ -576,6 +576,8 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
     }
     observations = {}
 
+    # First prefer the detailed, explicitly dated table where it is present in
+    # server-rendered HTML.
     for table in soup.find_all("table"):
         for row in table.find_all("tr"):
             cells = [
@@ -586,13 +588,13 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
                 continue
 
             observed = parse_date_from_text(cells[0])
-            currency = re.sub(r"\\s+", " ", cells[1].upper()).strip()
+            currency = re.sub(r"\s+", " ", cells[1].upper()).strip()
             instrument = currency_map.get(currency)
             if observed is None or instrument is None:
                 continue
 
             try:
-                value = float(re.sub(r"[^0-9.\\-]", "", cells[2]))
+                value = float(re.sub(r"[^0-9.\-]", "", cells[2]))
             except ValueError:
                 continue
 
@@ -606,29 +608,79 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
                 continue
 
             observation_date = observed.strftime("%Y-%m-%d")
-            key = (observation_date, instrument)
-            observations[key] = {
+            observations[(observation_date, instrument)] = {
                 "date": observation_date,
                 "instrument": instrument,
                 "value": value,
                 "source": SOURCE,
             }
 
-    if not observations:
-        raise RuntimeError("CBK New Rates did not return a parseable dated USD/KES, GBP/KES and EUR/KES table.")
-
-    latest_date = max(key[0] for key in observations)
-    latest = {
-        instrument: row
-        for (row_date, instrument), row in observations.items()
-        if row_date == latest_date
-    }
     required = {"USD/KES", "GBP/KES", "EUR/KES"}
+    latest = {}
+    latest_date = None
+    if observations:
+        latest_date = max(key[0] for key in observations)
+        latest = {
+            instrument: row
+            for (row_date, instrument), row in observations.items()
+            if row_date == latest_date
+        }
+
+    # CBK's current New Rates page also publishes a small dated daily summary.
+    # Use it when the DataTable rows are client-rendered and absent in HTML.
     if set(latest) != required:
-        raise RuntimeError(
-            f"Latest CBK New Rates date {latest_date} is incomplete: "
-            f"{sorted(set(latest))}; expected {sorted(required)}."
+        page_text = soup.get_text(" ", strip=True)
+        section_match = re.search(
+            r"Daily\s+KES\s+Exchange\s+Rates(.*?)(?:\bMore\b|\bKey\s+Rates\b|\bQuick\s*Links\b|\bAuction\s+Results\b)",
+            page_text,
+            re.IGNORECASE | re.DOTALL,
         )
+        section = section_match.group(1) if section_match else page_text
+        posted_match = re.search(
+            r"Posted\s+On\s*:?\s*(\d{1,2}[-/]\d{1,2}[-/]\d{4})",
+            page_text,
+            re.IGNORECASE,
+        )
+        posted_date = parse_date_from_text(posted_match.group(1)) if posted_match else None
+
+        summary_patterns = {
+            "USD/KES": r"\bUS\s+DOLLAR\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+            "GBP/KES": r"\bSTG\s+POUND\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+            "EUR/KES": r"\bEURO\s*(?:\|\s*|:\s*|\s+)([0-9][0-9,]*(?:\.[0-9]+)?)",
+        }
+        summary = {}
+        if posted_date:
+            for instrument, pattern in summary_patterns.items():
+                match = re.search(pattern, section, re.IGNORECASE)
+                if not match:
+                    summary = {}
+                    break
+                try:
+                    value = float(match.group(1).replace(",", ""))
+                except ValueError:
+                    summary = {}
+                    break
+                low, high = {
+                    "USD/KES": (80, 200),
+                    "GBP/KES": (100, 250),
+                    "EUR/KES": (100, 200),
+                }[instrument]
+                if not low < value < high:
+                    summary = {}
+                    break
+                date_text = posted_date.strftime("%Y-%m-%d")
+                summary[instrument] = {
+                    "date": date_text,
+                    "instrument": instrument,
+                    "value": value,
+                    "source": SOURCE,
+                }
+        if set(summary) == required:
+            latest = summary
+            latest_date = next(iter(summary.values()))["date"]
+
+    if set(latest) != required or not latest_date:
+        raise RuntimeError("CBK New Rates did not return a complete dated USD/KES, GBP/KES and EUR/KES set.")
 
     parsed_date = datetime.strptime(latest_date, "%Y-%m-%d").date()
     age_days = ((as_of or datetime.now().date()) - parsed_date).days
@@ -743,16 +795,9 @@ def run_tbill_importer():
 
     try:
 
-        python_exe = (
-            BASE
-            / ".venv"
-            / "Scripts"
-            / "python.exe"
-        )
-
         result = subprocess.run(
             [
-                str(python_exe),
+                sys.executable,
                 str(script)
             ],
             capture_output=True,
