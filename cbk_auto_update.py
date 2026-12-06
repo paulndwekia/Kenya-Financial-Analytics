@@ -686,7 +686,12 @@ def parse_current_daily_fx_page(markup, source_url, *, as_of=None):
             latest_date = next(iter(summary.values()))["date"]
 
     if set(latest) != required or not latest_date:
-        raise RuntimeError("CBK New Rates did not return a complete dated USD/KES, GBP/KES and EUR/KES set.")
+        title = soup.title.get_text(" ", strip=True) if soup.title else "(no HTML title)"
+        preview = re.sub(r"\s+", " ", page_text)[:700]
+        raise RuntimeError(
+            "CBK New Rates did not return a complete dated USD/KES, GBP/KES and EUR/KES set. "
+            f"Page title: {title!r}; text preview: {preview!r}"
+        )
 
     parsed_date = datetime.strptime(latest_date, "%Y-%m-%d").date()
     age_days = ((as_of or datetime.now().date()) - parsed_date).days
