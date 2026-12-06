@@ -42,7 +42,7 @@ DOWNLOAD_DIR.mkdir(
     exist_ok=True
 )
 
-CBK_URL = "https://centralbank.go.ke/treasury-bills-on-offer/"
+CBK_URL = "https://centralbank.go.ke/statistics/treasury-bills-results/"
 
 HEADERS = {
     "User-Agent":
